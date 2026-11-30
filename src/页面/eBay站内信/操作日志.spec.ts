@@ -8,10 +8,10 @@ beforeEach(() => { resetMailSession(); resetMailTagDefinitions(); resetContactSe
 afterEach(() => { vi.useRealTimers() })
 
 describe('会话日志与共享发送留痕', () => {
-  it('默认优先级及标签顺序不构成变化，实际改动不影响其他会话', () => {
+  it('未设置阶段及标签顺序不构成变化，实际改动不影响其他会话', () => {
     const c = mailSession.conversations[0]!, other = mailSession.conversations[1]!
-    c.priority = undefined; c.tags = ['first', 'second']
-    expect(changeMailProperty(c, 'priority', 'normal', '客服01', '设置优先级', '无变化')).toBe(false)
+    c.stage = undefined; c.tags = ['first', 'second']
+    expect(changeMailProperty(c, 'stage', undefined, '客服01', '设置阶段', '无变化')).toBe(false)
     expect(changeMailProperty(c, 'tags', ['second', 'first'], '客服01', '设置标签', '无变化')).toBe(false)
     expect(c.operationLogs ?? []).toHaveLength(0)
     expect(changeMailProperty(c, 'assignee', '客服03', '客服02', '指派客服', '改由客服03跟进')).toBe(true)

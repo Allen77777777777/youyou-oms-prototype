@@ -133,7 +133,7 @@ describe('拆分包裹商品区的数量与实收展示', () => {
 })
 
 describe('订单处理真实页面的商品金额展示范围', () => {
-  it('仅待推单和待发货的拆分包裹使用本包投影，其余阶段及来源订单六项金额保持原样', async () => {
+  it('仅待推单和待发货的拆分包裹使用本包投影，各阶段仍展示整张来源订单金额', async () => {
     const 初始 = JSON.stringify({ orders: 共享订单.value, executions: 仓库执行记录.value, evidence: 操作核查证据.value, inventory: 演示库存.value, versions: 订单版本.value, confirmations: 共享标发单.value })
     恢复会话 = () => {
       const data = JSON.parse(初始)
@@ -166,8 +166,8 @@ describe('订单处理真实页面的商品金额展示范围', () => {
     const 主行 = () => page.get('.作业表格').findAll('tbody tr.el-table__row')
     await 稳定()
     const order = 共享订单.value[0]!
-    const 原六项金额 = order.amount
-    let 六项金额文本: string[] | undefined
+    const 来源金额 = order.amount
+    let 金额文本: string[] | undefined
     for (const stage of ['待推单', '待发货', '已发货', '待审核'] as const) {
       order.processingStatus = stage
       await 刷新队列()
@@ -191,12 +191,13 @@ describe('订单处理真实页面的商品金额展示范围', () => {
         expect(goods.findAll('.商品金额')[1]!.text()).toContain('商品实收金额：USD 102.80')
       }
       const amounts = 本包行.get('.订单金额摘要')
-      expect(amounts.findAll('dd')).toHaveLength(6)
+      expect(amounts.findAll('dd')).toHaveLength(7)
       const 文本 = amounts.findAll('dd').map(item => item.text())
-      expect(文本[0]).toBe('USD 286.80')
-      六项金额文本 ??= 文本
-      expect(文本).toEqual(六项金额文本)
-      expect(order.amount).toEqual(原六项金额)
+      expect(文本.slice(0, 2)).toEqual(['USD 286.80', 'USD 262.80'])
+      expect(amounts.findAll('dt')[1]?.text()).toContain('不含税总金额')
+      金额文本 ??= 文本
+      expect(文本).toEqual(金额文本)
+      expect(order.amount).toEqual(来源金额)
       expect(JSON.stringify(order)).toBe(原值)
     }
 
@@ -207,7 +208,7 @@ describe('订单处理真实页面的商品金额展示范围', () => {
     let 未核实行 = 主行().find(row => row.text().includes('FL-PRODUCT-PARCEL-P2'))!
     expect(未核实行.get('.商品数量摘要').text()).toBe('本包商品 · 待核实')
     expect(未核实行.find('.商品明细').exists()).toBe(false)
-    expect(未核实行.findAll('.订单金额摘要 dd').map(item => item.text())).toEqual(六项金额文本)
+    expect(未核实行.findAll('.订单金额摘要 dd').map(item => item.text())).toEqual(金额文本)
     order.fulfillmentOrders = []
     await 刷新队列()
     未核实行 = 主行()[0]!
@@ -225,7 +226,7 @@ describe('订单处理真实页面的商品金额展示范围', () => {
       expect(普通行.get('.商品金额').text()).toContain('商品实收金额：USD 102.80')
       expect(普通行.get('.商品数量').text()).toContain('来源下单 2')
       expect(普通行.text()).not.toContain('本包实收金额')
-      expect(普通行.findAll('.订单金额摘要 dd').map(item => item.text())).toEqual(六项金额文本)
+      expect(普通行.findAll('.订单金额摘要 dd').map(item => item.text())).toEqual(金额文本)
     }
   }, 20_000)
 })

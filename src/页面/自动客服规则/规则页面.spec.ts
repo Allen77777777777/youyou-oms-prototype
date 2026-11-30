@@ -108,8 +108,8 @@ describe('自动客服规则页面与编辑交互', () => {
     await wrapper.findAll('.service-rule-name')[0]!.trigger('click'); await settle()
     expect(wrapper.get('.service-detail').text()).toContain('订单签收'); expect(wrapper.get('.service-detail').text()).toContain('同一个买家不重复发信：7天')
   })
-  it.each(['assignment', 'feedback', 'message'] as const)('%s基本信息可输入数字优先级800，保存不改会话优先级动作', async type => {
-    const source = serviceRules.value.find(item => item.type === type)!, actionPriority = source.assignment.priority, session = createEditor(type, 'edit', source)
+  it.each(['assignment', 'feedback', 'message'] as const)('%s基本信息可输入数字优先级800，保存不改会话阶段动作', async type => {
+    const source = serviceRules.value.find(item => item.type === type)!, actionStage = source.assignment.stage, session = createEditor(type, 'edit', source)
     await editor(session)
     expect(wrapper!.get('.service-condition-sidebar').text()).toContain('数字越小，优先级越高')
     const priority = wrapper!.get('input[aria-label="规则优先级"]')
@@ -117,7 +117,7 @@ describe('自动客服规则页面与编辑交互', () => {
     expect(session.draft.order).toBe(800)
     await clickButton('保存')
     expect(serviceRules.value.find(item => item.id === source.id)?.order).toBe(800)
-    expect(serviceRules.value.find(item => item.id === source.id)?.assignment.priority).toBe(actionPriority)
+    expect(serviceRules.value.find(item => item.id === source.id)?.assignment.stage).toBe(actionStage)
   })
   it('数字优先级清空时阻止保存并保留草稿', async () => {
     const source = serviceRules.value[0]!, session = createEditor(source.type, 'edit', source); await editor(session)
@@ -155,7 +155,7 @@ describe('自动客服规则页面与编辑交互', () => {
   it('分配编辑提供七条件，四动作可组合且没有自动发信表单', async () => {
     const session = createEditor('assignment', 'new'); await editor(session)
     expect(wrapper!.findAll('.service-condition-checks .el-checkbox__label').map(item => item.text())).toEqual(['店铺', '站点', '系统 SKU', '平台 SKU', '履约模式', '是否有拆单发货', '订单总金额'])
-    expect(wrapper!.findAll('.service-assignment-actions .el-checkbox__label').map(item => item.text())).toEqual(['分配客服', '标注处理状态', '添加标签', '设置优先级'])
+    expect(wrapper!.findAll('.service-assignment-actions .el-checkbox__label').map(item => item.text())).toEqual(['分配客服', '标注处理状态', '添加标签', '设置阶段'])
     expect(wrapper!.find('.service-template-select').exists()).toBe(false)
     const status = wrapper!.findAllComponents(ElCheckbox).find(item => item.text() === '标注处理状态')!
     status.vm.$emit('update:modelValue', true); await settle(); expect(session.draft.assignment.status).toBe(true); expect(session.draft.assignment.assign).toBe(false)

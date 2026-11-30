@@ -7,6 +7,7 @@ import { initializeReturnDemoContext } from '../eBay退换货申请/关联资料
 import { currentHandlerName } from '@/组件/客服处理人/处理人'
 import { recordKey } from './模型'
 import { disputeDemoRecipient, initializeDisputeFixture } from './客服关联样例'
+import { resolveDisputeOrderIdentity } from './订单身份'
 import type { DisputeRecord } from './类型'
 
 function sourceReturn(row: DisputeRecord) {
@@ -27,15 +28,7 @@ export function disputeRecipient(row: DisputeRecord) {
 
 /** 店铺 + eBay 订单身份唯一，且买家、可用的来源系统订单号交叉核对通过，才允许打开订单。 */
 export function resolveDisputeOrder(row: DisputeRecord, orders: readonly 全渠道订单[]) {
-  if (![row.shopId, row.orderId, row.buyer].every(id => id.trim())) return
-  const candidates = orders.filter(order => order.platformCode === 'eBay' && order.storeId === row.shopId &&
-    (order.platformOrderId === row.orderId || (!order.platformOrderId && order.platformOrderNo === row.orderId)))
-  if (candidates.length !== 1) return
-  const order = candidates[0]!
-  const sourceSystemId = sourceReturn(row)?.systemOrderNo
-  if (!order.systemOrderNo.trim() || order.buyerExternalId !== row.buyer || (sourceSystemId && sourceSystemId !== order.systemOrderNo)) return
-  if (orders.filter(item => item.systemOrderNo === order.systemOrderNo).length !== 1) return
-  return order
+  return resolveDisputeOrderIdentity(row, orders, sourceReturn(row)?.systemOrderNo)
 }
 
 /** 行范围完整、唯一对应时才区分“其他订单行”。履约合单中只检查本系统订单的组成。 */

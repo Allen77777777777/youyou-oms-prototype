@@ -12,6 +12,9 @@ import { disputeLocation } from './导航'
 import { disputeAnnotations } from './标注'
 import { isPaymentDecision, knownPaymentRevision, paymentHasAnswered, requestCoverage } from './支付争议证据'
 import { disputeShippingLocation } from './办理接口边界'
+import ReshipForm from './重发办理.vue'
+import { activeAfterSaleActor, canShowInquiryReship, canViewAfterSale } from '../售后单管理/会话'
+import { inquiryRefundHasConflict } from './售后联动'
 
 const props = defineProps<{ record: DisputeRecord }>()
 const router = useRouter()
@@ -42,15 +45,29 @@ const deliveryRequests = computed(() => props.record.payment?.details?.requests.
 const missingDelivery = computed(() => deliveryRequests.value.some(request => requestCoverage(props.record, request) !== '已提供材料'))
 const shippingLocation = computed(() => disputeShippingLocation(props.record, 共享订单.value))
 const canRecheckRefund = computed(() => props.record.inquiry?.refundOutcome === 'FAILED' &&
-  props.record.inquiry.refundFailure?.retryable && !props.record.pending && props.record.status === 'OPEN')
+  props.record.inquiry.refundFailure?.retryable && !props.record.pending && props.record.status === 'OPEN' &&
+  canViewAfterSale(props.record) && !inquiryRefundHasConflict(props.record))
+const refundConflict = computed(() => inquiryRefundHasConflict(props.record))
+const canCheckPending = computed(() => props.record.pending?.action !== 'REFUND' || canViewAfterSale(props.record))
 const linkedCase = computed(() => props.record.inquiry && props.record.links.find(link => {
   if (link.kind !== 'EBAY_CASE' || link.shopId !== props.record.shopId) return false
   const target = findRecord(link.shopId, link.kind, link.id)
   return target && target.orderId === props.record.orderId && target.buyer === props.record.buyer
 }))
 const decision = computed(() => props.record.caseInfo?.appeal || props.record.caseInfo?.decision || props.record.payment?.outcome || props.record.inquiry?.refundStatus)
+const showReship = computed(() => canShowInquiryReship(props.record))
+watch(showReship, allowed => { if (!allowed) closeReship() })
+watch(() => [activeAfterSaleActor.value.id, canViewAfterSale(props.record)] as const, ([id, allowed]) => {
+  const refund = view.drafts.REFUND
+  if (refund && (!allowed || refund.basis.refundOperatorId !== id)) {
+    if (view.active === 'REFUND') close()
+    else delete view.drafts.REFUND
+  }
+  if (view.reshipDraft && (!allowed || view.reshipDraft.operatorId !== id)) closeReship()
+}, { immediate: true, flush: 'sync' })
 function choose(action: ActionCode) {
   if (!allowed.value.includes(action)) return
+  view.reshipOpen = false
   view.active = action
   view.feedback = ''
   view.followContest = false
@@ -59,13 +76,27 @@ function close() {
   if (view.active) delete view.drafts[view.active]
   view.active = null
 }
+function openReship() {
+  if (!showReship.value) return
+  view.active = null
+  view.feedback = ''
+  view.reshipOpen = true
+}
+function closeReship() {
+  view.reshipOpen = false
+  view.reshipDraft = undefined
+}
+function reshipSubmitted(no: string) {
+  closeReship()
+  view.feedback = `重发售后单 ${no} 已提交审核。`
+}
 function submitted() {
   const previousAction = view.active
   close()
   view.followContest = previousAction === 'EVIDENCE' && allowed.value.includes('CONTEST')
   view.feedback = props.record.pending ? '' : props.record.progress
 }
-function recheck() { view.feedback = refreshDisputeWithHandlers(props.record) }
+function recheck() { if (canCheckPending.value) view.feedback = refreshDisputeWithHandlers(props.record) }
 function recheckRefund() { view.feedback = recheckRefundEligibility(props.record) }
 function openShipping() {
   const location = disputeShippingLocation(props.record, 共享订单.value)
@@ -96,19 +127,22 @@ function openCase() {
 <template>
   <section v-prototype="disputeAnnotations.handling" class="dispute-work" aria-label="纠纷办理操作栏">
     <header><h2>{{ title[record.kind] }}</h2></header>
+    <p v-if="refundConflict" class="limit" role="alert">退款回执存在冲突，请核对原执行记录。</p>
     <div v-if="record.pending" class="receipt pending"><strong>{{ actionLabels[record.pending.action] }}已提交</strong>
-      <p>正在等待平台回执。请先核查本次办理结果。</p>
-      <ElButton size="small" type="primary" @click="recheck">核查办理结果</ElButton>
+      <p>{{ record.pending.action === 'REFUND' && record.inquiry?.refundOutcome === 'ACCEPTED' ? '平台已受理退款，等待资金结果。' : '正在等待平台回执。请先核查本次办理结果。' }}</p>
+      <ElButton v-if="canCheckPending" size="small" type="primary" @click="recheck">核查办理结果</ElButton>
     </div>
     <template v-else>
-      <div v-if="allowed.length" class="action-list" aria-label="本案可办操作">
+      <div v-if="allowed.length || showReship" class="action-list" aria-label="本案可办操作">
         <ElButton v-for="action in allowed" :key="action" :aria-pressed="view.active === action" :type="view.active === action ? 'primary' : 'default'" @click="choose(action)">{{ actionLabels[action] }}</ElButton>
+        <ElButton v-if="showReship" :aria-pressed="!!view.reshipOpen" :type="view.reshipOpen ? 'primary' : 'default'" @click="openReship">重发</ElButton>
       </div>
-      <p v-if="allowed.length && !view.active && !view.feedback" class="next-step">
+      <p v-if="allowed.length && !view.active && !view.reshipOpen && !view.feedback" class="next-step">
         <template v-if="record.inquiry?.primaryAction && allowed.includes(record.inquiry.primaryAction)">平台要求：{{ actionLabels[record.inquiry.primaryAction] }}。 </template>{{ record.nextStep }}
       </p>
       <ActionForm v-if="view.active" :key="view.active + formGeneration" :record="record" :action="view.active" @close="close" @submitted="submitted" @reload="reviewDraft" @evidence="choose('EVIDENCE')" />
-      <div v-if="!allowed.length && !view.active" class="receipt">
+      <ReshipForm v-if="showReship && view.reshipOpen" :record="record" @close="closeReship" @submitted="reshipSubmitted" />
+      <div v-if="!allowed.length && !view.active && !view.reshipOpen" class="receipt">
         <strong>{{ record.progress || record.statusText || '办理资格待核实' }}</strong>
         <p v-if="decision && decision !== record.progress">{{ decision }}</p>
         <p>{{ missingPaymentChoices ? '尚未取得当前可选答复，请刷新后核查。' : record.nextStep || '请刷新并核对当前状态。' }}</p>

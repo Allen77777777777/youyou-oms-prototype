@@ -8,6 +8,7 @@ import { markBuyerSourcePageOpen } from './买家浏览保留'
 interface 页签 {
   路径: string
   标题: string
+  最近位置: string
 }
 
 const route = useRoute()
@@ -38,8 +39,11 @@ watch(
   () => {
     markBuyerSourcePageOpen(route.path)
     const 标题 = 获取当前页签标题()
-    if (!标题 || route.path === '/index' || 已打开页签.value.some((页签) => 页签.路径 === route.path)) return
-    已打开页签.value.push({ 路径: route.path, 标题 })
+    if (!标题 || route.path === '/index') return
+    const 最近位置 = route.meta.rememberTabLocation ? route.fullPath : route.path
+    const 当前页签 = 已打开页签.value.find(页签 => 页签.路径 === route.path)
+    if (当前页签) 当前页签.最近位置 = 最近位置
+    else 已打开页签.value.push({ 路径: route.path, 标题, 最近位置 })
   },
   { immediate: true },
 )
@@ -51,7 +55,7 @@ async function 关闭页签(页签: 页签) {
   if (页签.路径 !== route.path) return
 
   const 下一页签 = 已打开页签.value[Math.max(0, 索引 - 1)]
-  await router.push(下一页签?.路径 ?? '/index')
+  await router.push(下一页签?.最近位置 ?? '/index')
 }
 </script>
 
@@ -76,7 +80,7 @@ async function 关闭页签(页签: 页签) {
         class="页签项"
         :class="{ 激活: 页签.路径 === route.path }"
         type="button"
-        @click="router.push(页签.路径)"
+        @click="router.push(页签.最近位置)"
       >
         <span>{{ 页签.标题 }}</span>
         <ElIcon class="关闭页签" :size="12" aria-label="关闭页签" @click.stop="关闭页签(页签)">

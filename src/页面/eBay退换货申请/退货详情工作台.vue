@@ -21,6 +21,8 @@ import { resolveReturnOrder, resolveReturnOutbound, resolveReturnItem } from './
 import { actionNames, actionOptions, addReturnNote, createReturnActionDraft, escalationReasons, formatReturnTime, getReturnApprovalAction, getReturnBlockedReason, getReturnDetail, isEscalated, prepareReturnAction, returnKey, stateNames, submitPreparedReturnAction, type ReturnAction, type ReturnRecord } from './模型'
 import PlatformStatus from './平台状态资料.vue'
 import { afterSaleReasons, afterSaleReturnSummary, canViewAfterSale, recordsForReturn, validateAfterSale } from '../售后单管理/会话'
+import LinkedAfterSaleOrders from '../售后单管理/关联售后单.vue'
+import AfterSaleConfirmationSummary from '../售后单管理/确认摘要.vue'
 import { createCorrectedReturnSaleDraft, createReturnSaleDraft, isSaleAction, prepareDirectSale, retryReturnSale, submitReturnAndSale, syncReturnWithSales, validateSaleQuantity } from './售后联动'
 import ReturnSaleFields from './售后联填.vue'
 import ReshipForm from './重发办理.vue'
@@ -85,10 +87,8 @@ watch(requiresSale, () => {
 const selected = (value: ReturnAction) => action.value === value || (value === 'approve' && action.value === 'offerReturn')
 const linkedSales = computed(() => recordsForReturn(active.value.shopId, active.value.id))
 const saleTotals = computed(() => afterSaleReturnSummary(active.value.shopId, active.value.id))
-const hasReturnSale = computed(() => linkedSales.value.some(sale => sale.kind === '退货'))
 const failedSale = computed(() => action.value ? retryReturnSale(active.value, action.value) : undefined)
 const retryingOriginal = computed(() => !!failedSale.value && view.saleDraft?.requestId === failedSale.value.requestId)
-function openSale(no: string) { void router.push({ path: '/oms/ebay-service/after-sale-orders', query: { documentNo: no } }) }
 function closeAction() {
   action.value = null; actionDraft.value = null; prepared.value = null; confirmation.value = false
   view.saleDraft = undefined; view.preparedSale = undefined; view.reshipOpen = false; view.reshipWork = undefined; actionError.value = ''
@@ -222,26 +222,11 @@ const buyerPageActive = useBuyerPageActive()
               <p>{{ retryingOriginal ? '沿用原售后单和提交内容；如需改金额或资料，请选择更正后新办理。' : '按更正后的内容新建售后单，原失败单及提交记录保留。' }}</p>
             </div>
             <ReturnActionForm v-if="action && actionDraft" :row="active" :action="action" :draft="actionDraft" :error="actionError" @cancel="closeAction" @prepare="prepare">
-              <template #after-sale><ReturnSaleFields v-if="requiresSale && view.saleDraft" :row="active" :draft="view.saleDraft" :kind="action === 'partial' ? '部分退款' : '退货'" :has-error="!!actionError" :refund-items="action === 'refund' ? actionDraft.refundItems : undefined" /></template>
+               <template #after-sale><ReturnSaleFields v-if="requiresSale && view.saleDraft" :row="active" :draft="view.saleDraft" :kind="action === 'partial' ? '部分退款' : '退货'" :has-error="!!actionError" :original-order="linkedOrder?.systemOrderNo" :refund-items="action === 'refund' ? actionDraft.refundItems : undefined" /></template>
             </ReturnActionForm>
           </section>
 <p v-if="!action && !view.reshipOpen && !isEscalated(active) && !closed(active) && active.eligibilityKnown" class="operation-empty">选择上方操作，核对资料后办理。</p>
-<section v-prototype="annotation('after-sale-links')" class="linked-sales"><header><h3>关联售后单</h3><span class="sale-count">{{ saleTotals.count }} 笔</span></header>
-  <div v-for="sale in linkedSales" :key="sale.no" class="sale-link">
-    <button type="button" class="link-button" @click="openSale(sale.no)">{{ sale.no }}</button>
-    <span>{{ sale.kind }}</span><span>{{ sale.approval || sale.executionResult }}</span>
-  </div>
-  <div v-if="saleTotals.actualAmounts.length || saleTotals.hasUnverifiedRefund || hasReturnSale" class="sale-totals">
-    <div v-if="saleTotals.actualAmounts.length">累计实退 <b v-for="amount in saleTotals.actualAmounts" :key="amount.currency">{{ amount.currency }} {{ amount.value }}</b></div>
-    <div v-if="saleTotals.hasUnverifiedRefund">含尚无实退金额的记录</div>
-    <div v-if="saleTotals.approvedReturnQty != null">批准寄回 <b>{{ saleTotals.approvedReturnQty }} 件</b></div>
-    <div v-if="hasReturnSale">实收入库
-      <b v-if="saleTotals.receivedQty != null">{{ saleTotals.receivedQty }} 件{{ saleTotals.hasUnverifiedReceipt ? '，另有待核实' : '' }}</b>
-      <b v-else>{{ saleTotals.hasUnverifiedReceipt ? '待核实' : '无需寄回' }}</b>
-    </div>
-  </div>
-  <p v-if="!linkedSales.length" class="muted">暂无关联售后单</p>
-</section>
+<LinkedAfterSaleOrders v-prototype="annotation('after-sale-links')" :records="linkedSales" :return-summary="saleTotals" :viewable="canViewAfterSale(active)" />
 <section v-prototype="annotation('notes')" class="detail-panel internal-notes-panel"><h3>内部备注</h3><div class="note-form"><ElInput v-model="note" type="textarea" :rows="3" placeholder="添加内部跟进记录，不发送给买家" :maxlength="500" show-word-limit aria-label="退货退款内部备注" /><div class="note-actions"><ElButton @click="saveNote">添加备注</ElButton></div></div><div v-for="(entry,index) in orderedNotes" :key="index" class="note-entry"><p>{{ entry.text }}</p><small>操作人：{{ entry.author?.trim() || '未记录' }} · 时间：{{ noteTime(entry.at) }}</small></div></section>
 <section v-prototype="annotation('logs')" class="detail-panel operation-logs-panel"><OperationLogs :key="returnKey(active)" class="internal-records" :entries="returnOperationEntries(active)" :format-time="buyerMailTime" /></section>
 </aside>
@@ -253,7 +238,10 @@ const buyerPageActive = useBuyerPageActive()
         <p v-if="['approve','offerReturn'].includes(prepared.action)">商品安排：{{ prepared.draft.keepOriginalItem ? '允许买家保留，无需寄回' : '按退货安排寄回' }}</p><p v-if="prepared.request.api === 'return-graphql'">退货授权编号：{{ prepared.draft.rmaNumber.trim() || '不提供，本次免除编号要求' }}</p><p v-else-if="prepared.request.body.RMANumber">退货授权编号：{{ prepared.draft.rmaNumber }}</p>
         <p v-if="prepared.action === 'escalate'">介入原因：{{ escalationReasons.find(item => item.value === prepared!.draft.reason)?.label }}</p>
         <template v-if="prepared.action === 'label'"><p>面单处理：{{ { UPLOAD_LABEL: '提供已上传的面单', MARK_AS_SENT: '面单已通过其他方式提供', NO_LABEL: '不提供面单，说明退回安排' }[prepared.draft.label.labelAction] }}</p><p v-if="prepared.draft.label.labelAction === 'UPLOAD_LABEL' && prepared.draft.label.fileId">文件：{{ activeDetail?.files.find(file => file.fileId === prepared!.draft.label.fileId)?.fileName }}</p><p v-if="prepared.draft.label.labelAction !== 'NO_LABEL' && prepared.draft.label.trackingNumber">{{ prepared.draft.label.carrierEnum }} · {{ prepared.draft.label.trackingNumber }}</p><p v-if="prepared.draft.label.labelAction === 'MARK_AS_SENT' && prepared.draft.label.labelSentDate">发送时间：{{ time(prepared.draft.label.labelSentDate, active) }}</p><p v-if="prepared.draft.label.labelAction === 'NO_LABEL' && prepared.draft.label.noLabelReason">原因：{{ noLabelReasons.find(item => item.value === prepared!.draft.label.noLabelReason)?.label }}</p><p v-if="prepared.draft.label.returnLabelCost">面单费用：{{ active.currency }} {{ prepared.draft.label.returnLabelCost }}</p></template>
-        <section v-if="view.preparedSale" class="sale-summary"><strong>{{ failedSale ? retryingOriginal ? `原请求重试 · 售后单 ${failedSale.no}` : '更正后新办理 · 创建新售后单' : '同时创建售后单 · 无需审核' }}</strong><p v-if="failedSale && !retryingOriginal">原失败单 {{ failedSale.no }} 保留</p><p>{{ view.preparedSale.kind }} · {{ view.preparedSale.items[0]?.title }} × {{ view.preparedSale.items[0]?.quantity }}</p><p>系统原因：{{ view.preparedSale.items[0]?.reason }}</p><p v-if="view.preparedSale.note">售后单备注：{{ view.preparedSale.note }}</p></section>
+        <AfterSaleConfirmationSummary v-if="view.preparedSale"
+          :title="failedSale ? retryingOriginal ? `原请求重试 · 售后单 ${failedSale.no}` : '更正后新办理 · 创建新售后单' : '同时创建售后单 · 无需审核'"
+          :kind="view.preparedSale.kind" :items="view.preparedSale.items" :note="view.preparedSale.note"
+          :original-order="view.preparedSale.systemOrderNo" :previous-sale-no="failedSale && !retryingOriginal ? failedSale.no : undefined" />
         <p v-if="prepared.draft.text" class="confirm-message">{{ prepared.draft.text }}</p><ElAlert title="请核对本次提交内容。资格或来源金额变化后须重新确认；退款以平台资金结果为准。" type="info" :closable="false" />
       </div>
       <template #footer><ElButton @click="confirmation = false">返回修改</ElButton><ElButton type="primary" @click="submit">确认提交</ElButton></template>
@@ -262,10 +250,6 @@ const buyerPageActive = useBuyerPageActive()
 </template>
 <style scoped>
 .retry-choice{margin:0 0 12px;padding:10px;border:1px solid #e1e6ec;border-radius:4px;background:#f7f9fc}.retry-choice p{margin:7px 0 0;font-size:12px;line-height:1.6;color:#64748b}
-.sale-count{font-size:11px;line-height:19px;padding:0 7px;border-radius:3px;background:#f2f5f9;color:#63748a}
-.sale-totals{display:flex;flex-wrap:wrap;gap:5px 16px;font-size:11px;line-height:1.7;margin-top:9px;padding-top:8px;border-top:1px solid #edf0f4;color:#738090}
-.sale-totals b{margin-left:4px;color:#3e5065;font-weight:500}
-.linked-sales,.sale-summary{min-width:0;border:1px solid #e1e6ec;background:#fff;border-radius:4px;padding:12px;margin:16px 0}.linked-sales header{display:flex;align-items:center;justify-content:space-between}.linked-sales h3{font-size:13px;color:var(--yy-text-heading);margin:0}.linked-sales p,.sale-summary p{margin:6px 0;font-size:12px}.sale-link{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12px;margin-top:10px}.sale-link .link-button{border:0;background:transparent;cursor:pointer;padding:0;line-height:1.6}.sale-link span{color:#737c89}.linked-sales :deep(.reship-form){margin-top:12px}
 .application-order-context{margin-top:16px;padding-top:14px;border-top:1px solid #ebeef5;font-size:12px}
 .application-order-context h4{margin:0 0 12px;color:var(--yy-text-heading);font-size:12px}
 .detail-main>.order-products{margin-top:0}

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ElDrawer, ElDropdown, ElDropdownItem, ElMessage, ElMessageBox, type MessageBoxData } from 'element-plus'
+import { ElSelect, ElDrawer, ElDropdown, ElDropdownItem, ElMessage, ElMessageBox, type MessageBoxData } from 'element-plus'
 import RulePage from './订单规则页面.vue'
 import PricingResult from './比价试算结果.vue'
 import MergeSettings from './合单统一设置.vue'
@@ -94,12 +94,34 @@ describe('订单规则工作台的草稿与只读边界', () => {
     await 按钮(page, '审单规则').trigger('click'); await 稳定()
     expect(page.findComponent(MergeSettings).exists()).toBe(false)
   })
+  it('投保试算按本包分配和当前规则显示结果，共享履约只显示一行，演示数据保持只读', async () => {
+    const before = 订单事实快照()
+    const page = await 打开()
+    await 按钮(page, '投保规则').trigger('click'); await 稳定()
+    await 按钮(page, '规则试算').trigger('click'); await 稳定()
+    const drawer = 浮层(page, '投保规则试算')
+    const select = drawer.findComponent(ElSelect)
+    for (const [no, expected] of [
+      ['OMS-INS-STANDARD', ['100 USD否']],
+      ['OMS-INS-SPLIT', ['120 USD是', '40 USD否']],
+      ['OMS-INS-MERGE-A', ['115 USD是']],
+      ['OMS-INS-CHECK', ['125 USD是', '—待核实']],
+    ] as const) {
+      select.vm.$emit('update:modelValue', no); await 稳定()
+      await 按钮(drawer, '开始试算').trigger('click'); await 稳定()
+      const rows = drawer.findAll('.el-table__row')
+      expect(rows).toHaveLength(expected.length)
+      expected.forEach((text, index) => expect(rows[index]!.text()).toContain(text))
+    }
+    expect(订单事实快照()).toBe(before)
+  }, 30000)
+
   it('分类只显示名称，列表状态只用开关，规则说明为空时不显示占位', async () => {
     const 空说明 = 共享规则.value.find(项 => 项.type === '审单规则')!
     const 有说明 = 共享规则.value.find(项 => 项.type === '审单规则' && 项.id !== 空说明.id)!
     空说明.note = '  '; 有说明.note = '需要展示的规则说明'
     const page = await 打开()
-    expect(page.findAll('.规则页签 [role="tab"]').map(项 => 项.text())).toEqual(['拆单规则', '合单规则', '分仓规则', '审单规则', '收件信息规则', '订单标发规则'])
+    expect(page.findAll('.规则页签 [role="tab"]').map(项 => 项.text())).toEqual(['拆单规则', '合单规则', '分仓规则', '审单规则', '投保规则', '收件信息规则', '订单标发规则'])
     expect(page.get('.规则页签 [role="tab"][aria-selected="true"]').text()).toBe('审单规则')
     expect(规则行(page, 空说明.name).find('.规则说明').exists()).toBe(false)
     expect(规则行(page, 有说明.name).get('.规则说明').text()).toBe('需要展示的规则说明')

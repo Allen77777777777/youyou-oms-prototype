@@ -88,7 +88,27 @@ describe('订单完整详情的业务事实展示', () => {
     expect(分区(page, 'items').text()).toContain('订单行标识')
     expect(分区(page, 'items').text()).not.toContain('平台订单行 ID')
     expect(字段值(分区(page, 'amount'), '订单总金额')).toBe('—')
+    expect(字段值(分区(page, 'amount'), '不含税总金额')).toBe('—')
     expect(分区(page, 'fulfillment').text()).toContain('手工订单无需平台标发')
+  })
+  it('页头和金额信息使用同一含税总额及税费扣减规则', async () => {
+    const order = 测试订单()
+    order.amount.orderAmount = { value: '38.21', currency: 'USD' }
+    order.amount.buyerPaidTax = { value: '2.05', currency: 'USD' }
+    const page = await 打开(order)
+    const 检查金额 = (net: string, tax: string) => {
+      expect(page.findAll('.头部金额 strong').map(项 => 项.text())).toEqual(['USD 38.21', net])
+      expect(字段值(分区(page, 'amount'), '订单总金额')).toBe('USD 38.21')
+      expect(字段值(分区(page, 'amount'), '不含税总金额')).toBe(net)
+      expect(字段值(分区(page, 'amount'), '客付税费')).toBe(tax)
+    }
+    检查金额('USD 36.16', 'USD 2.05')
+    await page.setProps({ order: { ...order, amount: { ...order.amount, buyerPaidTax: undefined } } })
+    检查金额('USD 38.21', '—')
+    await page.setProps({ order: { ...order, amount: { ...order.amount, buyerPaidTax: { value: '0', currency: 'USD' } } } })
+    检查金额('USD 38.21', 'USD 0.00')
+    await page.setProps({ order: { ...order, amount: { ...order.amount, buyerPaidTax: { value: '2.05', currency: 'EUR' } } } })
+    检查金额('USD 38.21', 'EUR 2.05')
   })
   it('手工单详情与页头展示发货店铺，订单标签按原值展示且缺失时显示横线', async () => {
     const order = 测试订单()

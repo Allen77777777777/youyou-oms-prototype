@@ -11,6 +11,10 @@ const fixtures = [
   { orderNo: 'DEMO-UK-ORDER-102', suffix: '102', buyer: 'demo_buyer_102', title: '不锈钢保温壶 · 银色', sku: 'KIT-POT-SV', amount: '31.50', tracking: 'DEMO-GB-TRK-102' },
   { orderNo: 'DEMO-UK-ORDER-104', suffix: '104', buyer: 'demo_buyer_104', title: '咖啡滤杯 · 陶瓷', sku: 'KIT-CUP-02', amount: '28.40', tracking: 'DEMO-GB-TRK-104' },
   { orderNo: 'DEMO-UK-ORDER-113', suffix: '113', buyer: 'demo_buyer_113', title: '充电营灯', sku: 'OUT-LAMP-13', amount: '24.00', tracking: 'DEMO-GB-TRK-113A' },
+  { orderNo: 'DEMO-UK-ORDER-120', suffix: '120', buyer: 'demo_buyer_120', title: '便携营灯 · 雾蓝', sku: 'OUT-LIGHT-BL', amount: '23.90', tracking: 'DEMO-DPD-120' },
+  { orderNo: 'DEMO-UK-ORDER-121', suffix: '121', buyer: 'demo_buyer_121', title: '便携营灯 · 雾蓝', sku: 'OUT-LIGHT-BL', amount: '23.90', tracking: 'DEMO-DPD-121' },
+  { orderNo: 'DEMO-UK-ORDER-122', suffix: '122', buyer: 'demo_buyer_122', title: '便携营灯 · 雾蓝', sku: 'OUT-LIGHT-BL', amount: '23.90', tracking: 'DEMO-DPD-122' },
+  { orderNo: 'DEMO-UK-ORDER-123', suffix: '123', buyer: 'demo_buyer_123', title: '便携营灯 · 雾蓝', sku: 'OUT-LIGHT-BL', amount: '23.90', tracking: 'DEMO-DPD-123' },
 ] as const
 type Fixture = typeof fixtures[number]
 const shopId = 'demo-outdoor-uk'

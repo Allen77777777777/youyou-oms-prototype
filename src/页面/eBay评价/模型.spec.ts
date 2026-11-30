@@ -179,6 +179,36 @@ describe('平台隐藏评价的内容保护', () => {
     expect(csv).toContain(hidden.id)
     expect(hidden.content).toBe('PRIVATE-ORIGINAL')
   })
+  it('移除正文不会使有效差评退出统计或待办，搜索及导出保护原文', () => {
+    const item = record({
+      commentType: 'NEGATIVE', commentTextRemovedPerPolicy: true, content: 'REMOVED-ORIGINAL', translation: 'REMOVED-TRANSLATION',
+      reply: { text: 'Public reply', by: '客服01', at: now },
+    })
+    expect(summarizeReviews([item])).toMatchObject({ total: 1, negative: 1, pending: 1 })
+    expect(filterReviews([item], createReviewFilters({ onlyAttention: true }))).toEqual([item])
+    expect(filterReviews([item], createReviewFilters({ field: 'content', query: 'REMOVED-ORIGINAL' }))).toEqual([])
+    const csv = exportReviewsCsv([item])
+    expect(csv).not.toContain('REMOVED-ORIGINAL')
+    expect(csv).toContain('评价正文已移除')
+    expect(csv).toContain('Public reply')
+  })
+  it('已撤回的原差评可按评价ID查看，退出有效统计且不再导出原文', () => {
+    const item = record({ commentType: 'NEGATIVE', platformState: 'WITHDRAWN', content: 'WITHDRAWN-ORIGINAL' })
+    expect(summarizeReviews([item])).toMatchObject({ total: 0, negative: 0, pending: 0 })
+    expect(filterReviews([item], createReviewFilters({ field: 'id', query: item.id, mode: 'exact' }))).toEqual([item])
+    expect(filterReviews([item], createReviewFilters({ field: 'content', query: 'WITHDRAWN-ORIGINAL' }))).toEqual([])
+    const csv = exportReviewsCsv([item])
+    expect(csv).not.toContain('WITHDRAWN-ORIGINAL')
+    expect(csv).toContain('该差评已移除')
+  })
+  it('有同一评价的差评历史时才标记买家改为好评，当前只计一条好评', () => {
+    const item = record({ commentType: 'POSITIVE', previousCommentType: 'NEGATIVE', content: 'Updated positive feedback.' })
+    expect(getReviewDisplay(item)).toMatchObject({ removalReason: '买家已改为好评', content: item.content })
+    expect(summarizeReviews([item])).toMatchObject({ total: 1, positive: 1, negative: 0, pending: 0 })
+    expect(filterReviews([item], createReviewFilters({ onlyAttention: true }))).toEqual([])
+    expect(getReviewDisplay({ ...item, previousCommentType: undefined }).removalReason).toBeUndefined()
+    expect(getReviewDisplay({ ...item, automated: true }).removalReason).toBeUndefined()
+  })
 })
 
 describe('回复评价与内部处理的独立性', () => {

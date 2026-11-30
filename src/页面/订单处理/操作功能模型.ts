@@ -4,6 +4,7 @@ import { 共享订单, 仓库执行记录, 操作核查证据, 演示库存, 当
 import { 是手工订单, 手工发货条件阻断 } from '../手工订单/来源规则'
 import { 渠道会话 } from '../仓配管理/渠道状态'
 import { 共享规则 } from '../订单规则/演示会话'
+import { 保存包裹投保, 投保副本一致 } from './履约投保'
 import { 创建推单出库快照 } from '../仓配管理/三方仓出库模型'
 import { 准备包裹收件请求, 保存包裹收件请求, 创建包裹收件请求标识, 读取共同履约请求路由, 校验推仓请求收件资料 } from './请求收件准备'
 
@@ -99,6 +100,8 @@ export function 重新推单阻断原因(执行: 仓库执行): string[] {
   const 原因 = 仓单关联阻断(执行)
   const 来源 = 仓单来源订单(执行)
   const 来源待发总量 = 来源.reduce((总, 单) => 总 + 单.items.reduce((小计, 行) => 小计 + (行.fulfillableQuantity ?? 0), 0), 0)
+  const 投保履约 = 来源[0]?.fulfillmentOrders.find(项 => 项.fulfillmentOrderNo === 执行.履约单号)
+  if (投保履约 && (!投保副本一致(来源, 投保履约) || 投保履约.insuranceRequired !== 执行.insuranceRequired)) 原因.push('投保要求与原执行不一致，须先核实原请求')
   if (执行.状态 !== '下单失败') 原因.push('仅待推单中明确下单失败的对象可以重新推单')
   if (执行.待核查) 原因.push('原推单是否生效尚未明确，请先同步仓库状态，不能重新推单')
   for (const 订单 of 来源) {
@@ -274,7 +277,12 @@ export function 执行演示恢复发货(订单号: string, 期望版本: number
   if (目标 !== '待发货') {
     const 原方案 = 查找.fulfillmentOrders[查找.fulfillmentOrders.length - 1]!
     停止旧方案(查找)
-    if (目标 === '待推单') 查找.fulfillmentOrders.push({ ...原方案, autoPushHold: true, fulfillmentOrderNo: `FL-${订单号}-RECOVER-V${当前版本(订单号) + 1}`, route: { ...原方案.route }, isActive: true, status: '待执行', plannedQuantity: 查找.items.reduce((总, 行) => 总 + 行.fulfillableQuantity!, 0), shippedQuantity: 0, trackingNumber: undefined, shippedAt: undefined })
+    if (目标 === '待推单') {
+      const 新方案: 履约单摘要 = { ...原方案, insurancePendingRules: undefined, autoPushHold: true, fulfillmentOrderNo: `FL-${订单号}-RECOVER-V${当前版本(订单号) + 1}`, route: { ...原方案.route }, isActive: true, status: '待执行', plannedQuantity: 查找.items.reduce((总, 行) => 总 + 行.fulfillableQuantity!, 0), shippedQuantity: 0, trackingNumber: undefined, shippedAt: undefined,
+        items: 原方案.items ?? 查找.items.filter(行 => (行.fulfillableQuantity ?? 0) > 0).map(行 => ({ orderNo: 订单号, externalLineId: 行.externalLineId, quantity: 行.fulfillableQuantity! })) }
+      查找.fulfillmentOrders.push(新方案)
+      保存包裹投保(新方案, [查找], 演示时间())
+    }
   }
   查找.processingStatus = 目标; 查找.blockReason = undefined
   记录操作(查找, '恢复发货', `异常 → ${目标}；原异常：${原异常 || '未填写'}；原因：${原因.trim()}；${目标 === '待发货' ? '继续唯一原仓单，不重新推单' : 目标 === '待推单' ? '旧仓单保持结束，原有效方案另建待执行路径，本次不推单' : '旧方案停止，待资料修复后重新审核'}。仅本地演示。`)

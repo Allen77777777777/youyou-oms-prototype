@@ -74,7 +74,7 @@ function createContactConversation(target: BuyerContactTarget, at: string): Conv
   return {
     id: target.newConversationId, source: 'buyer', shopId: r.shopId, shopName: r.shopName, buyerId: r.buyerId,
     subject: r.orderNo || r.orderLineItemId ? `关于订单 ${r.orderNo || r.orderLineItemId}` : '联系买家', unread: false, flagged: false, assignee: '',
-    status: 'pending', updatedAt: at, canReply: true, priority: 'normal', tags: [],
+    status: 'pending', updatedAt: at, canReply: true, tags: [],
     association: r.orderId ? 'confirmed' : 'none', relatedOrderIds: r.orderId ? [r.orderId] : [],
     product: r.title ? { title: r.title, sku: r.sku ?? '' } : undefined, messages: [], sendScenario: 'success',
   }

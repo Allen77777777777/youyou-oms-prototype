@@ -1,8 +1,9 @@
 import { ref } from 'vue'
+import { 保存包裹投保, 读取包裹投保, 投保副本一致 } from './履约投保'
 import { 渠道会话 } from '../仓配管理/渠道状态'
 import { 全渠道订单模拟数据 } from '../全渠道订单/模拟数据'
 import { 是未匹配审单异常 } from '../全渠道订单/类型'
-import type { 全渠道订单, 订单路由, 人工发货方案, 审核记录 } from '../全渠道订单/类型'
+import type { 全渠道订单, 订单路由, 履约单摘要, 人工发货方案, 审核记录 } from '../全渠道订单/类型'
 import { 创建订单标志演示, 订单标志演示证据 } from './订单标志演示'
 import { 计算订单标志 } from './订单标志模型'
 import { 创建操作演示 } from './操作演示数据'
@@ -16,6 +17,7 @@ import { 创建取消申请OMS演示 } from '../eBay取消订单申请/关联OMS
 import { 关联人工发货订单号, 人工发货组完整阻断原因, 校验人工发货方案, 保存人工发货方案, 校验多组合并发货方案, 保存多组合并发货方案, type 拆合发货上下文 } from './拆合发货模型'
 import { 核查发货仓库SKU, 查询人工方案库存 } from './拆合发货库存'
 import { 是手工订单, 手工发货条件阻断 } from '../手工订单/来源规则'
+import { 创建投保演示 } from './投保演示'
 import { 创建手工订单演示 } from '../手工订单/演示数据'
 import { 初始化订单处理人 } from './处理人模型'
 import { 订单正在等单 } from './自动合单状态'
@@ -104,11 +106,14 @@ export const 共享订单 = ref<全渠道订单[]>([
   ...取消申请OMS样例.订单,
   创建拆单重拆详情演示(创建作业样例, 演示路由),
   ...创建手工订单演示(演示路由[0]!),
+  ...创建投保演示(创建作业样例, 演示路由[0]!),
 ])
 // 固定样例完整组装后只保存一次分配依据；后续读取和 SKU 主数据变化均不重算存量。
 for (const 订单 of 共享订单.value) 初始化订单处理人(订单, '2026-11-13T00:00:00Z')
 
 export interface 仓库执行 {
+  /** 首次本地推仓读取的投保要求，重试继续沿用。 */
+  insuranceRequired?: boolean
   履约单号: string
   订单号: string[]
   出库单号: string
@@ -331,6 +336,15 @@ export function 提交审核轮次(订单号: string, 期望版本: number, 审�
   const 摘要 = [规则轮次?.命中说明, 方案 && `${方案.kind}方案 ${方案.id}；全部来源：${来源号.join('、')}。`, 通过
     ? `审核已通过，已生成${方案 ? 方案.packages.length : 1}张履约单并固化仓库及物流渠道，进入待推单。`
     : `审核未通过：${原因.join('；')}。订单保留${专项 ? '异常' : '待审核'}。`, 审核说明.trim() && `审核说明：${审核说明.trim()}`].filter(Boolean).join('')
+  const 新履约 = new Map<string, 履约单摘要>()
+  // 同一拆合方案退回重审时保留旧履约和它的投保决定，新单使用未占用的履约号。
+  const 已有编号 = new Set(来源.flatMap(单 => 单.fulfillmentOrders.map(项 => 项.fulfillmentOrderNo)))
+  const 包裹编号 = 方案?.packages.map((_, index) => {
+    const 首次号 = `FL-${方案.id}-${index + 1}`
+    let 号 = 首次号
+    for (let 轮 = 2; 已有编号.has(号); 轮 += 1) 号 = `${首次号}-R${轮}`
+    return 号
+  })
   // 专项入口始终只提交当前单；共享方案须先撤销，失败不会给其他来源写入审核或履约。
   for (const 单 of 专项 ? [订单] : 来源) {
     记录审核结论(单, 审核类型, 触发来源, 通过, 摘要, 规则轮次 ? (通过 ? '审核通过' : '发货条件拦截') : undefined)
@@ -338,13 +352,22 @@ export function 提交审核轮次(订单号: string, 期望版本: number, 审�
     if (方案) {
       for (const [索引, 包裹] of 方案.packages.entries()) {
         if (!包裹.items.some(行 => 行.orderNo === 单.systemOrderNo)) continue
-        单.fulfillmentOrders.push({ fulfillmentOrderNo: `FL-${方案.id}-${索引 + 1}`, status: '待执行', isActive: true, route: { ...包裹.route }, plannedQuantity: 包裹.items.reduce((总, 行) => 总 + 行.quantity, 0), shippedQuantity: 0, items: 包裹.items.map(行 => ({ ...行 })), manualPlanId: 方案.id })
+        const 履约: 履约单摘要 = { fulfillmentOrderNo: 包裹编号![索引]!, status: '待执行', isActive: true, route: { ...包裹.route }, plannedQuantity: 包裹.items.reduce((总, 行) => 总 + 行.quantity, 0), shippedQuantity: 0, items: 包裹.items.map(行 => ({ ...行 })), manualPlanId: 方案.id }
+        单.fulfillmentOrders.push(履约)
+        新履约.set(履约.fulfillmentOrderNo, 履约)
       }
     } else {
-      单.fulfillmentOrders.push({ fulfillmentOrderNo: `FL-${单.systemOrderNo}-R${单.reviews.length}`, status: '待执行', isActive: true, route: { ...单.defaultRoute! }, plannedQuantity: 单.items.reduce((总, 行) => 总 + 行.fulfillableQuantity!, 0), shippedQuantity: 0 })
+      const 履约: 履约单摘要 = { fulfillmentOrderNo: `FL-${单.systemOrderNo}-R${单.reviews.length}`, status: '待执行', isActive: true, route: { ...单.defaultRoute! }, plannedQuantity: 单.items.reduce((总, 行) => 总 + 行.fulfillableQuantity!, 0), shippedQuantity: 0,
+        items: 单.items.filter(行 => (行.fulfillableQuantity ?? 0) > 0).map(行 => ({ orderNo: 单.systemOrderNo, externalLineId: 行.externalLineId, quantity: 行.fulfillableQuantity! })) }
+      单.fulfillmentOrders.push(履约)
+      新履约.set(履约.fulfillmentOrderNo, 履约)
     }
     delete 单.reviewExceptionCode
     单.processingStatus = '待推单'
+  }
+  for (const 包 of 新履约.values()) {
+    const 来源号集合 = new Set(包.items?.map(行 => 行.orderNo))
+    保存包裹投保(包, 来源.filter(单 => 来源号集合.has(单.systemOrderNo)), 演示时间())
   }
   return { 成功: 通过, 信息: 摘要, 对象号: 通过 ? 订单.fulfillmentOrders[订单.fulfillmentOrders.length - 1]?.fulfillmentOrderNo : undefined }
 }
@@ -400,6 +423,11 @@ export function 推单阻断原因(订单: 全渠道订单, 履约单号: string
   else if (执行 && 执行.状态 !== '下单失败') 原因.push('仓库已有明确执行结果，不允许重复建单')
   else if (执行?.状态 === '下单失败') 原因.push('仓库已明确拒绝；先到三方仓出库单修复原因并执行受控重试')
   const 来源 = 共享订单.value.filter(项 => 项.fulfillmentOrders.some(路径 => 路径.fulfillmentOrderNo === 履约单号))
+  if (履约 && !投保副本一致(来源, 履约)) 原因.push('履约投保快照不一致，请核实全部来源后处理')
+  if (履约 && !执行) {
+    const 判断 = 履约.insuranceDecision ?? 读取包裹投保(履约, 来源, 演示时间())
+    if (判断.required === null) 原因.push(`本包投保待核实：${判断.reason}`)
+  }
   const 明细 = 履约?.items
   const 来源待发总量 = 明细 ? 明细.reduce((总, 行) => 总 + 行.quantity, 0) : 来源.reduce((总, 单) => 总 + 单.items.reduce((小计, 行) => 小计 + (行.fulfillableQuantity ?? 0), 0), 0)
   if (明细) {
@@ -438,13 +466,30 @@ export function 推单阻断原因(订单: 全渠道订单, 履约单号: string
   return [...new Set(原因)]
 }
 
+export function 重新判定包裹投保(履约单号: string): 命令结果 {
+  const 来源 = 共享订单.value.filter(单 => 单.fulfillmentOrders.some(包 => 包.fulfillmentOrderNo === 履约单号))
+  const 履约 = 来源[0]?.fulfillmentOrders.find(包 => 包.fulfillmentOrderNo === 履约单号)
+  if (!履约 || !投保副本一致(来源, 履约) || 来源.some(单 => 单.processingStatus !== '待推单' || !单.fulfillmentOrders.some(包 =>
+    包.fulfillmentOrderNo === 履约单号 && 包.isActive && !包.shippedQuantity && 包.insuranceRequired == null))
+    || 仓库执行记录.value.some(项 => 项.履约单号 === 履约单号)) return { 成功: false, 信息: '仅待首次推仓且投保结论未确定的履约单可重新判定' }
+  const 判断 = 保存包裹投保(履约, 来源, 演示时间())
+  for (const 单 of 来源) 记录操作(单, '重新判定投保', `${履约单号}：${判断.reason}`)
+  return { 成功: true, 待核查: 判断.required === null, 信息: 判断.reason }
+}
+
 export function 执行演示推单(订单号: string, 履约单号: string, 期望版本: number, 来源版本?: Record<string, number>, 操作人 = '演示操作员'): 命令结果 {
   const 订单 = 共享订单.value.find((项) => 项.systemOrderNo === 订单号)
   if (!订单 || 当前版本(订单号) !== 期望版本) return { 成功: false, 信息: '对象已变化，请刷新后重新预检' }
   const 来源 = 共享订单.value.filter(项 => 项.fulfillmentOrders.some(路径 => 路径.fulfillmentOrderNo === 履约单号))
   if (来源.some(项 => (来源版本?.[项.systemOrderNo] ?? (来源.length === 1 ? 期望版本 : undefined)) !== 当前版本(项.systemOrderNo))) return { 成功: false, 信息: '全部来源订单版本尚未确认或已变化，请重新预检' }
   const 原因 = 推单阻断原因(订单, 履约单号)
-  if (原因.length) return { 成功: false, 信息: 原因.join('；') }
+  if (原因.length) {
+    const 包 = 订单.fulfillmentOrders.find(项 => 项.fulfillmentOrderNo === 履约单号)
+    if (包?.isActive && !包.insuranceDecision && 来源.every(单 => 单.processingStatus === '待推单') &&
+      !仓库执行记录.value.some(项 => 项.履约单号 === 履约单号) && 投保副本一致(来源, 包) &&
+      原因.some(项 => 项.startsWith('本包投保待核实'))) 保存包裹投保(包, 来源, 演示时间())
+    return { 成功: false, 信息: 原因.join('；') }
+  }
   const 出库单号 = `CK-${履约单号}`
   const 提交时间 = 演示时间()
   const 本次路由 = 读取共同履约请求路由(来源, 履约单号)
@@ -458,7 +503,10 @@ export function 执行演示推单(订单号: string, 履约单号: string, 期�
   const 出库快照 = 创建推单出库快照(来源, 履约单号, 提交时间)
   if (!出库快照.snapshotReliable) return { 成功: false, 信息: 出库快照.compositionReason || '本次出库来源及商品范围未核实，不能推仓' }
   出库快照.recipient = JSON.parse(JSON.stringify(收件请求.address))
-  仓库执行记录.value.push({ 履约单号, 订单号: 来源.map(项 => 项.systemOrderNo), 出库单号, 状态: '下单中', 待核查: true, 原因: '演示请求已受理，等待读取仓库结果；提交受理不代表建仓成功。', 更新时间: 提交时间, 出库快照, 收件请求历史: [JSON.parse(JSON.stringify(收件请求))], 出库事实: { planned: 出库快照.quantitySummary.plannedQuantity, shipped: 0, tracking: null, shippedAt: null } })
+  const 履约 = 订单.fulfillmentOrders.find(项 => 项.fulfillmentOrderNo === 履约单号)!
+  const 投保 = 履约.insuranceDecision ?? 保存包裹投保(履约, 来源, 提交时间)
+  if (投保.required === null) return { 成功: false, 信息: 投保.reason }
+  仓库执行记录.value.push({ 履约单号, insuranceRequired: 投保.required, 订单号: 来源.map(项 => 项.systemOrderNo), 出库单号, 状态: '下单中', 待核查: true, 原因: '演示请求已受理，等待读取仓库结果；提交受理不代表建仓成功。', 更新时间: 提交时间, 出库快照, 收件请求历史: [JSON.parse(JSON.stringify(收件请求))], 出库事实: { planned: 出库快照.quantitySummary.plannedQuantity, shipped: 0, tracking: null, shippedAt: null } })
   保存包裹收件请求(来源, 收件请求)
   for (const 单 of 来源) 记录操作(单, '提交仓库', `创建 ${出库单号}；全部来源：${来源.map(项 => 项.systemOrderNo).join('、')}；状态为下单中，订单保持待推单。演示不调用外部接口。`, true, 操作人)
   return { 成功: true, 信息: '推单已受理，订单保持待推单；请同步仓库状态查看结果。', 对象号: 出库单号, 待核查: true }

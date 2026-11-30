@@ -12,13 +12,13 @@ import { 创建物流渠道选项, 读取物流渠道来源, type 收件信息�
 import { 是手工订单 } from '../手工订单/来源规则'
 import { 校验拆单动作, 校验拆单遗留配置, type 拆单动作配置 } from './拆单规则模型'
 import { 创建默认收件信息动作, 校验收件信息动作, type 收件信息动作配置 } from './收件信息规则模型'
-import { 收件信息条件字段 } from './规则条件定义'
+import { 投保条件字段, 收件信息条件字段 } from './规则条件定义'
 
 export type { 分仓路由动作 } from './规则路由'
 export type { 条件字段, 规则条件 } from './规则条件定义'
 export { 条件字段名 } from './规则条件定义'
 
-export type 规则类型 = '审单规则' | '拆单规则' | '合单规则' | '分仓规则' | '订单标发规则' | '收件信息规则'
+export type 规则类型 = '投保规则' | '审单规则' | '拆单规则' | '合单规则' | '分仓规则' | '订单标发规则' | '收件信息规则'
 export interface 订单规则 { id: string; name: string; type: 规则类型; enabled: boolean; priority: number; mode: '全部满足' | '任一满足'; conditions: 规则条件[]; action: string; routeAction?: 分仓路由动作; warehouseAction?: 分仓策略配置; shippingAction?: 标发时机配置; splitAction?: 拆单动作配置; recipientAction?: 收件信息动作配置; orderNote?: string; version: number; updatedAt: string; note: string }
 export const 规则优先级上限 = 999999
 export function 有效规则优先级(value: unknown): value is number {
@@ -44,7 +44,7 @@ export function 读取审单动作(action: string): 审单动作 | undefined {
   if (action === '留在待审核') return '人工审核'
   if (action === '人工审核' || action === '自动审核') return action
 }
-export const 规则动作: Record<规则类型, string[]> = { 收件信息规则: ['门牌号解析'], 审单规则: ['人工审核', '自动审核'], 拆单规则: ['按规则拆分包裹'], 合单规则: ['进入合单池'], 分仓规则: ['万邑通美西仓', '谷仓美东仓', '西邮波兰仓', '出口易德国仓', '4PX 巴西圣保罗仓'], 订单标发规则: 标发基础动作 }
+export const 规则动作: Record<规则类型, string[]> = { 投保规则: ['本包裹需要投保'], 收件信息规则: ['门牌号解析'], 审单规则: ['人工审核', '自动审核'], 拆单规则: ['按规则拆分包裹'], 合单规则: ['进入合单池'], 分仓规则: ['万邑通美西仓', '谷仓美东仓', '西邮波兰仓', '出口易德国仓', '4PX 巴西圣保罗仓'], 订单标发规则: 标发基础动作 }
 
 function 有eBay平台限制(规则: 订单规则): boolean {
   return 规则.mode === '全部满足' && 规则.conditions.some(条件 => {
@@ -107,9 +107,11 @@ export function 校验规则配置(规则: 订单规则, 全部规则: 订单规
   const 重复字段 = 重复条件字段(规则.conditions)
   if (重复字段) return `${条件字段名[重复字段] || '同一条件字段'}仅能配置一行，请在该条件中维护多个值`
   for (const 条件 of 规则.conditions) {
+    if (规则.type === '投保规则' && !投保条件字段.includes(条件.field)) return `投保规则不支持条件“${条件字段名[条件.field] || 条件.field}”，请删除后重新选择`
+    if (条件.field === 'packageGoodsAmount' && 规则.type !== '投保规则') return '包裹商品金额条件仅适用于投保规则'
     if (规则.type === '收件信息规则' && !收件信息条件字段.includes(条件.field)) return '收件信息规则仅支持平台、店铺、本次请求收件地址及仓库物流条件'
-    if (条件.field === 'shippingWarehouse' && !['审单规则', '订单标发规则', '收件信息规则'].includes(规则.type)) return '发货仓库条件仅适用于审单规则、订单标发规则和收件信息规则'
-    if (条件.field === 'shippingChannel' && 规则.type !== '收件信息规则') return '物流渠道条件仅适用于收件信息规则'
+    if (条件.field === 'shippingWarehouse' && !['审单规则', '订单标发规则', '收件信息规则', '投保规则'].includes(规则.type)) return '发货仓库条件仅适用于审单规则、订单标发规则、收件信息规则和投保规则'
+    if (条件.field === 'shippingChannel' && !['收件信息规则', '投保规则'].includes(规则.type)) return '物流渠道条件仅适用于收件信息规则和投保规则'
     const 条件错误 = 校验条件配置(条件)
     if (条件错误) return 条件错误
     if (条件.field === 'shippingWarehouse' && !发货仓库选值有效(条件, 渠道)) return '发货仓库条件包含未识别或已失效的仓库身份，请重新选择'
@@ -160,6 +162,7 @@ function 读取条件来源(字段: 条件字段, 订单: 全渠道订单, 类�
 }
 
 export function 计算规则命中(规则: 订单规则, 订单: 全渠道订单, 渠道: readonly 渠道配置[], 上下文?: 收件信息匹配上下文): { matched: boolean; pending: boolean; unknownFields: string[] } {
+  if (规则.enabled && 规则.type === '投保规则') return { matched: false, pending: true, unknownFields: ['本次包裹及商品分配'] }
   const 不命中 = { matched: false, pending: false, unknownFields: [] }
   if (!规则.enabled || 规则.mode !== '全部满足' || !Array.isArray(规则.conditions) || !规则.conditions.length || 重复条件字段(规则.conditions)) return 不命中
   if (!['审单规则', '订单标发规则', '收件信息规则'].includes(规则.type) && 规则.conditions.some(条件 => 条件.field === 'shippingWarehouse')) return 不命中

@@ -5,7 +5,8 @@ import { ElMessage } from 'element-plus'
 import Page from './eBay取消订单申请页面.vue'
 import OutboundPage from '../仓配管理/三方仓出库单页面.vue'
 import MailPage from '../eBay站内信/eBay站内信页面.vue'
-import { cancellationSession } from './会话'
+import { cancellationSession, createSellerCancellation } from './会话'
+import { cancellationDetailLocation } from './关联导航'
 import { createCancellations } from './模型'
 import { mailSession, requestBuyerMailNavigation, resetMailSession } from '../eBay站内信/会话'
 import { getBuyerIncomingMail } from './关联站内信'
@@ -61,6 +62,27 @@ describe('取消申请详情导航', () => {
     expect(wrapper!.find(`[data-message-id="${message.messageId}"]`).exists()).toBe(true)
     expect(mailSession.conversations.find(c => c.id === message.conversationId)!.unread).toBe(false)
     expect(mailSession.navigationTarget).toBeUndefined()
+  }, 20000)
+  it('卖家记录直接打开只读详情并定位发起取消的原消息', async () => {
+    const conversation = mailSession.conversations.find(row => row.id === 'conv-44')!
+    const message = conversation.messages[0]!
+    const order = mailSession.orders.find(row => row.id === conversation.relatedOrderIds[0])!
+    const result = createSellerCancellation({
+      order, source: { conversationId: conversation.id, messageId: message.id },
+      operator: '客服01', payment: 'paid', marketplaceId: 'EBAY_US', site: '美国',
+    })
+    if (result.kind !== 'created') throw new Error(result.kind)
+    const location = cancellationDetailLocation(result.record)
+    const router = await start(location.path + '?' + new URLSearchParams(location.query))
+    expect(wrapper!.get('.detail-heading').text()).toContain(result.record.cancelId)
+    expect(wrapper!.get('.application-panel').text()).toContain('卖家发起')
+    expect(wrapper!.get('.drawer-footer').text()).not.toContain('同意取消')
+    expect(wrapper!.get('.drawer-footer').text()).not.toContain('拒绝')
+
+    await click('查看取消来源站内信')
+    expect(router.currentRoute.value.path).toBe('/oms/ebay-service/messages')
+    expect(mailSession.activeId).toBe(conversation.id)
+    expect(wrapper!.find(`[data-message-id="${message.id}"]`).exists()).toBe(true)
   }, 20000)
   it('来信不接受跨店、缺失或重复消息身份', () => {
     const c = mailSession.conversations[0]!, m = c.messages.find(m => m.kind === 'incoming')!

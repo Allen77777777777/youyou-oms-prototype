@@ -9,11 +9,13 @@ import { getMailUsername, type ApplicationMailRecipient } from '../eBay站内信
 import { mailSession, requestBuyerMailNavigation } from '../eBay站内信/会话'
 import { getVisibleBlockingMailVerifications } from '../eBay站内信/发送核查'
 import { formatBuyerMailTime, getBuyerIncomingMail } from './关联站内信'
+import type { SellerCancellationSource } from './模型'
 
 const props = defineProps<{
   shopId: string
   buyerId: string
   application?: Pick<ApplicationMailContext, 'kind' | 'applicationId' | 'shopName' | 'orderNo' | 'systemSkus'> & { recipient?: ApplicationMailRecipient }
+  cancellationSource?: SellerCancellationSource
   formatTime?: (value: string) => string
 }>()
 const router = useRouter()
@@ -42,6 +44,12 @@ const blockingChecks = computed(() => {
 const blockedReason = computed(() => contact.value && (getApplicationMailBlockedReason(contact.value)
   ?? (blockingChecks.value.length ? '存在发送结果待核查的消息，核查前不能重复发送' : undefined)))
 const messages = computed(() => getBuyerIncomingMail(mailSession.conversations, props.shopId, mailBuyer.value))
+const cancellationSourceMessage = computed(() => {
+  const source = props.cancellationSource
+  if (!source) return undefined
+  const matches = messages.value.filter(message => message.conversationId === source.conversationId && message.messageId === source.messageId)
+  return matches.length === 1 ? matches[0] : undefined
+})
 const visibleMessages = computed(() => expanded.value ? messages.value : messages.value.slice(0, 3))
 const isLong = (body: string) => body.length > 260 || body.split('\n').length > 5
 const bodyOpen = (key: string) => expandedBodies.value.includes(key)
@@ -60,6 +68,10 @@ watch(() => [props.shopId, props.buyerId], () => { expanded.value = false; expan
       <ElButton v-if="contact" type="primary" link class="buyer-mail-compose" :disabled="!!blockedReason" @click="contactOpen = true">发送站内信</ElButton>
     </header>
     <div v-if="blockedReason" class="buyer-mail-blocked"><span>{{ blockedReason }}</span> <MailVerificationLink :targets="blockingChecks" /></div>
+    <div v-if="cancellationSource" class="buyer-mail-blocked">
+      <ElButton v-if="cancellationSourceMessage" type="primary" link @click="openMail(cancellationSourceMessage.conversationId, cancellationSourceMessage.messageId)">查看取消来源站内信</ElButton>
+      <span v-else>取消来源站内信待核实</span>
+    </div>
     <div v-if="!messages.length" class="buyer-mail-empty">暂无该买家在本店的站内信</div>
     <div v-else class="buyer-mail-list">
       <article v-for="message in visibleMessages" :key="message.key" class="buyer-mail-card" :data-message-id="message.messageId">

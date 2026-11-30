@@ -229,6 +229,109 @@ describe('评价详情处理和关联', () => {
     expect(target.content).toBe('PRIVATE-ORIGINAL')
     expect(target.reply?.text).toBe('PRIVATE-REPLY')
   })
+  it('已撤回差评在列表和详情显示移除文案，原正文不可见', async () => {
+    const target = getRecord('REV-WITHDRAWN')
+    target.content = 'WITHDRAWN-ORIGINAL'
+    await flushPromises()
+    const row = rowFor(target.buyerId)
+    const notice = row.get('.review-removal-notice')
+    expect(notice.text()).toContain('该差评已移除')
+    expect(row.get('.review-removal-reason').text()).toBe('评价已撤回')
+    expect(row.html()).not.toContain(target.content)
+    await notice.trigger('click')
+    await flushPromises()
+    const detail = wrapper.get('[data-title="评价详情"]')
+    expect(detail.get('.review-removal-notice').text()).toContain('该差评已移除')
+    expect(detail.get('.review-removal-reason').text()).toBe('评价已撤回')
+    expect(detail.html()).not.toContain(target.content)
+  })
+  it('已确认差评改为好评时，仅在详情中比较改评前后正文', async () => {
+    const target = getRecord('REV-GOOD')
+    target.previousCommentType = 'NEGATIVE'
+    target.previousContent = 'Original negative feedback.'
+    target.content = 'Updated positive feedback.'
+    await flushPromises()
+    const row = rowFor(target.buyerId)
+    expect(row.get('.review-removal-notice').text()).toContain('该差评已移除')
+    expect(row.get('.review-removal-reason').text()).toBe('买家已改为好评')
+    expect(row.get('.review-rating').text()).toContain('好评')
+    expect(row.get('.review-comment').text()).toContain(target.content)
+    expect(row.html()).not.toContain(target.previousContent)
+    expect(row.text()).not.toContain('修改前')
+    await openDetail(target.buyerId)
+    const detail = wrapper.get('[data-title="评价详情"]')
+    expect(detail.get('.review-removal-notice').text()).toContain('该差评已移除')
+    expect(detail.get('.review-removal-reason').text()).toBe('买家已改为好评')
+    expect(detail.get('.review-revision-before').text()).toContain('修改前')
+    expect(detail.get('.review-revision-before').text()).toContain(target.previousContent)
+    expect(detail.get('.review-revision-after').text()).toContain('修改后')
+    expect(detail.get('.review-revision-after').text()).toContain(target.content)
+  })
+  it('改评历史正文缺失时提示未留存，政策限制分别保护两版正文', async () => {
+    const target = getRecord('REV-GOOD')
+    target.previousCommentType = 'NEGATIVE'
+    target.content = 'CURRENT-CONTENT'
+    await flushPromises()
+    await openDetail(target.buyerId)
+    const detail = wrapper.get('[data-title="评价详情"]')
+    expect(detail.get('.review-revision-before').text()).toContain('未留存原评价正文')
+    expect(detail.get('.review-revision-after').text()).toContain(target.content)
+
+    target.previousContent = 'HISTORICAL-RESTRICTED'
+    target.previousContentRemovedPerPolicy = true
+    await flushPromises()
+    expect(detail.get('.review-revision-before').text()).toContain('原评价正文已移除')
+    expect(detail.get('.review-revision-before').html()).not.toContain(target.previousContent)
+    expect(detail.get('.review-revision-after').text()).toContain(target.content)
+
+    target.previousContentRemovedPerPolicy = false
+    target.commentTextRemovedPerPolicy = true
+    await flushPromises()
+    expect(detail.get('.review-revision-before').text()).toContain(target.previousContent)
+    expect(detail.get('.review-revision-after').text()).toContain('评价正文已移除')
+    expect(detail.get('.review-revision-after').html()).not.toContain(target.content)
+
+    target.platformState = 'HIDDEN'
+    await flushPromises()
+    expect(detail.find('.review-revision-before').exists()).toBe(false)
+    expect(detail.find('.review-revision-after').exists()).toBe(false)
+    expect(detail.html()).not.toContain(target.previousContent)
+    expect(detail.html()).not.toContain(target.content)
+  })
+  it('原差评正文被政策移除时仍显示差评及独立可见的卖家回复', async () => {
+    const target = getRecord('REV-REPLIED')
+    Object.assign(target, {
+      commentTextRemovedPerPolicy: true,
+      content: 'REMOVED-ORIGINAL',
+      translation: 'REMOVED-TRANSLATION',
+    })
+    await flushPromises()
+    const row = rowFor(target.buyerId)
+    expect(row.get('.review-rating').text()).toBe('差评')
+    expect(row.get('.review-comment').text()).toBe('评价正文已移除')
+    expect(row.find('.review-removal-notice').exists()).toBe(false)
+    expect(row.text()).toContain('Original public reply')
+    expect(row.html()).not.toContain('REMOVED-ORIGINAL')
+    await openDetail(target.buyerId)
+    const detail = wrapper.get('[data-title="评价详情"]')
+    expect(detail.get('.review-original').text()).toContain('评价正文已移除')
+    expect(detail.find('.review-removal-notice').exists()).toBe(false)
+    expect(detail.get('.review-public-reply').text()).toContain('Original public reply')
+    expect(detail.html()).not.toContain('REMOVED-TRANSLATION')
+  })
+  it('仅有旧评价已修改状态时不声称买家已改为好评', async () => {
+    const target = getRecord('REV-B')
+    target.platformState = 'REVISED'
+    await flushPromises()
+    const row = rowFor(target.buyerId)
+    expect(row.get('.review-rating').text()).toContain('已修改旧记录')
+    expect(row.find('.review-removal-notice').exists()).toBe(false)
+    expect(row.text()).not.toContain('买家已改为好评')
+    await openDetail(target.buyerId)
+    const detail = wrapper.get('[data-title="评价详情"]')
+    expect(detail.find('.review-revision-before').exists()).toBe(false)
+    expect(detail.find('.review-revision-after').exists()).toBe(false)
+  })
   it('详情实际交接后可恢复本行 SKU 处理人', async () => {
     const target = getRecord('REV-DEMO-01')
     await openDetail()

@@ -5,9 +5,10 @@ import { CopyDocument, InfoFilled, Lock, WarningFilled } from '@element-plus/ico
 import { ElButton, ElIcon, ElMessage, ElTable, ElTableColumn, ElTooltip } from 'element-plus'
 import type { 原型标注 } from '@/类型/标注'
 import OrderFlags from '../订单处理/订单标志组件.vue'
+import { 投保显示值 } from '../订单处理/履约投保'
 import FulfillmentProducts from './履约商品明细.vue'
 import { 读取分配商品 } from './履约商品展示'
-import { 订单金额字段 } from './订单金额字段'
+import { 订单金额展示项 } from './订单金额字段'
 import AmountFieldHelp from './金额字段帮助.vue'
 import OrderNotes from '../订单处理/订单备注组件.vue'
 import RuleSplitDraft from '../订单处理/规则拆单待分仓.vue'
@@ -24,7 +25,7 @@ import { 共享标发单 } from '../订单标发/演示会话'
 import { 格式化北京时间, 计算剩余发货时间 } from '../订单处理/时间展示工具'
 import type { 作业行 } from '../订单处理/展示工具'
 import { 格式化金额, 获取OMS状态说明, 获取SKU状态说明, 获取同步状态说明, 获取平台状态说明 } from './订单工具'
-import type { 全渠道订单, 订单商品行, 订单路由 } from './类型'
+import type { 全渠道订单, 订单商品行, 订单路由, 履约单摘要 } from './类型'
 import { 是手工订单 } from '../手工订单/来源规则'
 
 const props = defineProps<{ order: 全渠道订单 }>()
@@ -80,7 +81,8 @@ const 收件字段 = computed(() => [
   字段('邮政编码', props.order.address.postalCode), 字段('手机', props.order.address.mobilePhone),
   字段('电话', props.order.address.telephone), 字段('邮箱', props.order.address.email),
 ])
-const 金额字段 = computed(() => 订单金额字段.map(项 => ({ ...项, value: props.order.amount[项.key] })))
+const 金额字段 = computed(() => 订单金额展示项(props.order.amount))
+const 页头金额 = computed(() => 金额字段.value.slice(0, 2))
 const 时间字段 = computed(() => [
   { label: '下单时间', source: props.order.orderedAt }, { label: '付款时间', source: props.order.paidAt },
   { label: '最晚发货时间', source: props.order.shipByAt }, { label: '订单创建时间', source: props.order.createdAt },
@@ -141,7 +143,7 @@ const 处理人标注 = 标注('oms.all-order.detail.handlers', '订单处理人
 处理人标注.版本 = '2026-11-13'
 const 详情标注 = 标注('oms.all-order.detail', '订单完整详情与分区导航', '订单处理与全渠道列表打开同一顶部详情页签。详情完整展示已有通用业务事实，分区导航只滚动定位，不卸载字段；长编号、地址、原因及商品标题完整换行。', '合理假设', 本轮引用, ['同一系统订单复用同一路径页签。', '完整性不表示展示数据库全部技术字段或平台专业字段，不恢复独立审核记录及已删除的按钮。'])
 const 状态标注 = 标注('oms.all-order.detail.statuses', '平台状态与 OMS 状态分离', '平台订单状态、OMS 六态、仓库状态、标发状态各自展示；不以其中任一状态推算或覆盖另一状态。', '已确认', ['PRD/订单单据字段标准.md#61-订单头-oms_order'])
-const 金额标注 = 标注('oms.all-order.detail.amount', '订单金额字段释义', '六项订单金额及页头总金额旁的小问号以《订单单据字段标准》第 6.4 节为依据，面向业务用户解释定义、费用范围及空值／零值，与订单处理列表共用文案。', '已确认', ['PRD/订单单据字段标准.md#64-订单金额明细-oms_order_amount'], ['悬停、聚焦或点击显示业务释义，不展示研发备注或 PRD 来源，Esc 关闭；不依赖原型标注开关，不修改金额或触发订单操作。'])
+const 金额标注 = 标注('oms.all-order.detail.amount', '订单金额字段释义', '订单总金额按含税展示。不含税总金额扣除已计入的税额，税额无法核实时按 0 计算。页头和金额信息与订单处理列表使用同一口径。', '已确认', ['PRD/订单单据字段标准.md#64-订单金额明细-oms_order_amount'], ['悬停、聚焦或点击查看字段释义，Esc 关闭；不依赖原型标注开关。'])
 const 商品标注 = 标注('oms.all-order.detail.items', '全部商品行与金额', '逐行展示图片、来源行和商品 ID、平台 SKU 与规格、系统 SKU 与品名、映射结果、下单及可履约数量、单价、行金额和商品实收金额。缺失不按单价乘数量补造实收，零值保留；不分摊共享履约金额。', '合理假设', 本轮引用)
 const 路由标注 = 标注('oms.all-order.detail.routing', '履约概览与履约单', '用户明确两组为顶部概览和履约单，删除重复的当前仓库与渠道分组；商品信息与仓储物流均在对应履约内展示。关联仓库出库单新增履约单／来源列，拆开首列堆叠的信息。', '合理假设', [...本轮引用, 'PRD/全渠道订单功能PRD.md#24-2026-10-28-履约商品并表与顶部概览'], ['仓储物流读取各履约自己的快照，不跨来源补值；待审核包裹在同表显示各自路由。无履约无方案时仅在空态保留明确标识的订单保存值。进度只统计当前有效履约中已发货的张数，历史不计入，不靠跟踪号或平台状态推算。', '履约商品只读取该履约的明确来源订单及商品行分配；保留计划数量和合并单逐来源归属。缺分配显示待核实，不借当前方案或整单商品重建历史。', '尚无有效履约时，已保存包裹的商品在待审核包裹表显示，不生成履约号。操作原因保留；原历史排序、状态、数量、仓单和标发记录及跳转保持，库存仍为原有只读入口。'])
 路由标注.版本 = '2026-10-28'
@@ -162,7 +164,10 @@ const 追溯标注 = 标注('oms.all-order.detail.trace', '同步信息与时间
         <div v-prototype="状态标注" class="头部状态">
           <div><span>OMS 处理状态</span><b class="状态徽标" :class="'tone-' + OMS状态.tone">{{ OMS状态.text }}</b></div>
           <div><span>平台订单状态</span><b class="状态徽标" :class="'tone-' + 平台状态.tone">{{ 平台状态.text }}</b></div>
-          <div class="头部金额"><span>订单总金额<AmountFieldHelp :label="订单金额字段[0].label" :description="订单金额字段[0].description" /></span><strong>{{ 格式化金额(order.amount.orderAmount) }}</strong></div>
+          <div v-for="项 in 页头金额" :key="项.key" class="头部金额">
+            <span>{{ 项.label }}<AmountFieldHelp :label="项.label" :description="项.description" /></span>
+            <strong>{{ 格式化金额(项.value) }}</strong>
+          </div>
         </div>
       </header>
       <nav class="分区导航" aria-label="订单详情分区"><button v-for="区 in 分区" :key="区.id" type="button" :class="{ 当前: 当前分区 === 区.id }" :aria-current="当前分区 === 区.id ? 'location' : undefined" @click="跳转分区(区.id)">{{ 区.label }}</button><span>所有时间为北京时间</span></nav>
@@ -173,7 +178,7 @@ const 追溯标注 = 标注('oms.all-order.detail.trace', '同步信息与时间
       <div class="概览网格">
         <section data-section="basic" v-prototype="处理人标注" class="详情分区 基础卡"><div class="分区标题"><h2>订单信息</h2><span>{{ order.orderType }}</span></div><dl class="字段网格"><div v-for="项 in 基础字段" :key="项.label"><dt>{{ 项.label }}</dt><dd>{{ 项.value }}</dd></div></dl></section>
         <section data-section="recipient" v-prototype="敏感信息标注" class="详情分区 收件卡"><div class="分区标题"><h2>收件信息</h2><span class="锁定提示"><ElIcon><Lock /></ElIcon>默认脱敏</span></div><dl class="字段网格 收件字段"><div v-for="项 in 收件字段" :key="项.label" :class="{ 跨行: 项.wide }"><dt>{{ 项.label }}</dt><dd>{{ 项.value }}</dd></div></dl><div class="买家留言"><span>买家留言</span><p>{{ order.address.buyerMessage || '—' }}</p></div><RecipientProcessingResult :order="order" /></section>
-        <section data-section="amount" v-prototype="金额标注" class="详情分区 金额卡"><div class="分区标题"><h2>金额信息</h2></div><dl class="金额明细"><div v-for="(项, 索引) in 金额字段" :key="项.label" :class="{ 总金额: 索引 === 0 }"><dt>{{ 项.label }}<AmountFieldHelp :label="项.label" :description="项.description" /></dt><dd>{{ 格式化金额(项.value) }}</dd></div></dl></section>
+        <section data-section="amount" v-prototype="金额标注" class="详情分区 金额卡"><div class="分区标题"><h2>金额信息</h2></div><dl class="金额明细"><div v-for="项 in 金额字段" :key="项.key" :class="{ 总金额: 项.key === 'orderAmount' }"><dt>{{ 项.label }}<AmountFieldHelp :label="项.label" :description="项.description" /></dt><dd>{{ 格式化金额(项.value) }}</dd></div></dl></section>
       </div>
 
       <section data-section="times" class="详情分区"><div class="分区标题"><h2>时间信息</h2><span v-if="剩余时间" :class="{ 超时: 剩余时间.kind === 'overdue' }">剩余发货时间：{{ 剩余时间.text }}</span><span v-else>北京时间</span></div><dl class="字段网格 时间网格"><div v-for="项 in 时间字段" :key="项.label"><dt>{{ 项.label }}</dt><dd :title="项.source">{{ 格式化北京时间(项.source) }}</dd></div></dl></section>
@@ -203,7 +208,7 @@ const 追溯标注 = 标注('oms.all-order.detail.trace', '同步信息与时间
         <template v-if="(!显示待审核包裹 && !order.ruleSplitDraft) || order.fulfillmentOrders.length">
           <h3 class="子标题">履约单 <span>{{ order.fulfillmentOrders.length }} 张</span></h3>
           <ElTable :data="履约展示列表" row-key="fulfillmentOrderNo" class="明细表 履约表" table-layout="fixed" empty-text="尚未创建履约单">
-            <ElTableColumn label="履约单 / 范围" min-width="200"><template #default="{ row }"><div class="复合信息"><strong class="等宽">{{ row.fulfillmentOrderNo }}</strong><div class="内联状态"><b class="状态徽标" :class="row.isActive ? 'tone-info' : 'tone-neutral'">{{ row.status }}</b><span>{{ row.isActive ? '当前有效' : '历史版本' }}</span></div><span v-if="履约来源(row.fulfillmentOrderNo).length > 1" class="范围提示">共享履约 · 以下数量为整张履约单</span><span v-for="来源 in 履约来源(row.fulfillmentOrderNo)" :key="来源" class="等宽">来源：{{ 来源 }}</span></div></template></ElTableColumn>
+            <ElTableColumn label="履约单 / 范围" min-width="200"><template #default="{ row }"><div class="复合信息"><strong class="等宽">{{ row.fulfillmentOrderNo }}</strong><div class="内联状态"><b class="状态徽标" :class="row.isActive ? 'tone-info' : 'tone-neutral'">{{ row.status }}</b><span>{{ row.isActive ? '当前有效' : '历史版本' }}</span></div><span>是否投保：{{ 投保显示值(row as 履约单摘要) }}</span><span v-if="履约来源(row.fulfillmentOrderNo).length > 1" class="范围提示">共享履约 · 以下数量为整张履约单</span><span v-for="来源 in 履约来源(row.fulfillmentOrderNo)" :key="来源" class="等宽">来源：{{ 来源 }}</span></div></template></ElTableColumn>
             <ElTableColumn label="商品信息" min-width="260"><template #default="{ row }"><FulfillmentProducts :data="row.商品" :show-source="履约来源(row.fulfillmentOrderNo).length > 1" /></template></ElTableColumn>
             <ElTableColumn label="仓储物流" min-width="250"><template #default="{ row }"><dl class="单元字段"><div v-for="项 in 路由字段(row.route)" :key="项.label"><dt>{{ 项.label }}</dt><dd>{{ 项.value }}</dd></div></dl></template></ElTableColumn>
             <ElTableColumn label="履约数量" width="110" align="right"><template #default="{ row }"><dl class="单元字段 数量金额"><div><dt>计划</dt><dd>{{ row.plannedQuantity ?? '—' }}</dd></div><div><dt>有效出库</dt><dd>{{ row.shippedQuantity ?? '—' }}</dd></div></dl></template></ElTableColumn>

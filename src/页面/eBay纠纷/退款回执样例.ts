@@ -3,12 +3,14 @@ import type { DisputeRecord, InquiryRefund } from './类型'
 // 仅用于本地演练已知失败与未知结果，不能作为真实平台回执或授权依据。
 export type AuditRefundReceipt =
   | { outcome: 'UNKNOWN' }
+  | { outcome: 'ACCEPTED' }
   | { outcome: 'FAILED'; code: string; message: string; retryable: boolean }
   | { outcome: 'COMPLETED'; refund: InquiryRefund; closed: boolean; closedAt?: string }
 const key = (row: DisputeRecord) => JSON.stringify([row.shopId, row.kind, row.id])
 export function auditRefundReceipt(row: DisputeRecord): AuditRefundReceipt | undefined {
   if (row.shopId !== 'demo-outdoor-uk' || row.kind !== 'INR_REQUEST') return
   if (row.id === 'DEMO-INR-121') return { outcome: 'UNKNOWN' }
+  if (row.id === 'DEMO-INR-123') return { outcome: 'ACCEPTED' }
   if (row.id === 'DEMO-INR-122') return { outcome: 'FAILED', code: 'REFUND_BLOCKED_BY_PAYMENT_DISPUTE',
     message: '平台已明确该笔交易存在支付争议，当前不能就此请求退款。请核对原争议及平台办理指引。', retryable: false }
   if (row.id === 'DEMO-INR-120') return { outcome: 'COMPLETED', closed: true, closedAt: '2026-11-05T08:30:00Z',
@@ -31,7 +33,7 @@ export function refundEligibilityReceipt(row: DisputeRecord) {
 export function enrichRefundFlowFixtures(rows: DisputeRecord[]) {
   const source = rows.find(row => row.id === 'DEMO-INR-101' && row.kind === 'INR_REQUEST')
   if (!source?.inquiry) return
-  for (const suffix of ['120', '121', '122']) {
+  for (const suffix of ['120', '121', '122', '123']) {
     if (rows.some(row => row.shopId === source.shopId && row.id === 'DEMO-INR-' + suffix)) continue
     const row: DisputeRecord = JSON.parse(JSON.stringify(source))
     row.id = 'DEMO-INR-' + suffix
@@ -57,6 +59,13 @@ export function enrichRefundFlowFixtures(rows: DisputeRecord[]) {
       row.nextStep = '处理付款账户后重新核验退款条件'
       row.owner = '卖家'
       row.pending = null
+    } else if (suffix === '123') {
+      row.inquiry!.refundStatus = ''
+      row.progress = '等待卖家处理'
+      row.nextStep = '核对订单和预计退款'
+      row.owner = '卖家'
+      rows.push(row)
+      continue
     } else {
       row.inquiry!.refundOutcome = 'UNKNOWN'
       row.progress = '退款已提交，等待核查结果'

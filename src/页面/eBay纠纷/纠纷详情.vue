@@ -10,7 +10,8 @@ import NumberCopy from '@/组件/单号复制.vue'
 import OperationLogs from '@/组件/客服日志/日志列表.vue'
 import { returnSession } from '../eBay退换货申请/数据'
 import { findReturnRecord, returnKey } from '../eBay退换货申请/模型'
-import { afterSaleFacts, recordsForReturn } from '../售后单管理/会话'
+import { afterSaleFacts, canViewAfterSale, recordsForReturn, recordsForSource } from '../售后单管理/会话'
+import LinkedAfterSaleOrders from '../售后单管理/关联售后单.vue'
 import BusinessFacts from './纠纷业务资料.vue'
 import DisputeHandling from './纠纷办理工作区.vue'
 import DisputeServiceContext from './纠纷客服联动.vue'
@@ -25,7 +26,6 @@ const emit = defineEmits<{ back: []; 'open-record': [kind: DisputeKind, id: stri
 const router = useRouter()
 const orderCard = ref<InstanceType<typeof DisputeServiceContext>>()
 const mailCard = ref<InstanceType<typeof DisputeServiceContext>>()
-const title = { INR_REQUEST: '未收到货请求', EBAY_CASE: 'eBay 介入案件', PAYMENT_DISPUTE: '支付争议' }
 const statusTone = computed(() => {
   if (props.record.pending || props.record.owner === '待核实') return 'warning'
   return props.record.owner === '已结束' ? 'info' : 'primary'
@@ -59,6 +59,8 @@ const disputeLinks = computed(() => props.record.links.flatMap(link => {
   const verified = candidate && candidate.orderId === props.record.orderId && candidate.buyer === props.record.buyer
   return [{ ...link, kind: link.kind, verified }]
 }))
+const inquirySales = computed(() => props.record.kind === 'INR_REQUEST'
+  ? recordsForSource(props.record.shopId, 'INR_REQUEST', props.record.id).filter(sale => sale.orderNo === props.record.orderId) : [])
 function refresh() {
   ElMessage.info(refreshDisputeWithHandlers(props.record))
 }
@@ -84,7 +86,7 @@ function openReturn(shopId: string, returnId: string) {
             <div class="case-number"><span>{{ idLabels[record.kind] }}</span><strong><NumberCopy :value="record.id" :label="idLabels[record.kind]" /></strong></div>
             <ElTag :type="statusTone" effect="light" disable-transitions>{{ record.statusText }}</ElTag>
           </div>
-          <div class="metadata"><b>{{ title[record.kind] }}</b><span lang="en">{{ kindLabels[record.kind] }}</span></div>
+          <div class="metadata"><b>{{ kindLabels[record.kind] }}</b></div>
           <div class="identity-meta">
             <span>当前应办方 {{ record.owner }}</span>
             <span>处理人 {{ handlerNames(getDisputeHandlerIds(record)) }}</span>
@@ -105,7 +107,7 @@ function openReturn(shopId: string, returnId: string) {
               <template #origin>
                 <div v-if="returnSources.length || disputeLinks.length" class="origins">
                   <div v-for="item in disputeLinks" :key="item.kind + item.id">
-                    <span>{{ item.kind === 'EBAY_CASE' ? '关联案件' : title[item.kind] }}</span>
+                    <span>{{ item.kind === 'EBAY_CASE' ? '关联案件' : kindLabels[item.kind] }}</span>
                     <NumberCopy :value="item.id" label="关联编号"><button v-if="item.verified" class="link-button" @click="emit('open-record',item.kind,item.id,item.shopId)">{{ item.id }}</button><span v-else>{{ item.id }} · 待核实</span></NumberCopy>
                   </div>
                   <div v-for="item in returnSources" :key="item.link.id">
@@ -148,6 +150,8 @@ function openReturn(shopId: string, returnId: string) {
       </main>
       <aside class="operation-pane" aria-label="纠纷办理栏">
         <DisputeHandling :record="record" />
+        <LinkedAfterSaleOrders v-if="record.kind === 'INR_REQUEST'" v-prototype="disputeAnnotations.afterSale"
+          :records="inquirySales" :viewable="canViewAfterSale(record)" label="本请求的售后单" />
         <DisputeServiceContext :record="record" section="note" class="internal-note-context" />
         <section v-prototype="disputeAnnotations.operationLogs" class="panel operation-log-panel">
           <OperationLogs :key="JSON.stringify([record.shopId, record.kind, record.id])" :entries="record.operationLogs || []" :format-time="dateText" />

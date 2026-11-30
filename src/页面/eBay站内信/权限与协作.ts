@@ -4,7 +4,7 @@ import { getConversationHandlerIds } from './会话处理人'
 import type { Conversation } from './类型'
 
 export type MailAction = 'view' | 'read' | 'star' | 'send' | 'note' | 'process' | 'assign' | 'claim'
-  | 'batchSend' | 'tags' | 'priority' | 'ignore' | 'verify' | 'recall' | 'tagsAdmin'
+  | 'batchSend' | 'tags' | 'stage' | 'ignore' | 'verify' | 'recall' | 'tagsAdmin'
 
 export interface MailAccessProfile {
   shopIds: string[]
@@ -14,11 +14,11 @@ export interface MailAccessProfile {
 }
 
 const allActions: MailAction[] = ['view', 'read', 'star', 'send', 'note', 'process', 'assign', 'claim',
-  'batchSend', 'tags', 'priority', 'ignore', 'verify', 'recall', 'tagsAdmin']
+  'batchSend', 'tags', 'stage', 'ignore', 'verify', 'recall', 'tagsAdmin']
 function initialProfiles(): Record<string, MailAccessProfile> {
   return {
     'staff-01': { shopIds: ['*'], actions: [...allActions], delegate: true },
-    'staff-02': { shopIds: ['shop-us', 'shop-uk'], actions: ['view', 'read', 'star', 'send', 'note', 'process', 'claim', 'tags', 'priority', 'ignore', 'recall'], delegate: false },
+    'staff-02': { shopIds: ['shop-us', 'shop-uk'], actions: ['view', 'read', 'star', 'send', 'note', 'process', 'claim', 'tags', 'stage', 'ignore', 'recall'], delegate: false },
     'staff-03': { shopIds: ['shop-us'], actions: ['view', 'read', 'star', 'assign', 'claim', 'recall', 'verify', 'tagsAdmin'], delegate: false },
   }
 }
@@ -35,7 +35,7 @@ export function canViewMail(conversation: Pick<Conversation, 'shopId'> | undefin
   return Boolean(conversation && hasShopAccess(conversation.shopId, profile) && profile?.actions.includes('view'))
 }
 
-const handlingActions: MailAction[] = ['send', 'note', 'process', 'batchSend', 'tags', 'priority', 'ignore']
+const handlingActions: MailAction[] = ['send', 'note', 'process', 'batchSend', 'tags', 'stage', 'ignore']
 
 export function canOperateMail(conversation: Conversation | undefined, action: MailAction, userId = currentHandlerId.value): boolean {
   if (!conversation || !canViewMail(conversation, userId)) return false

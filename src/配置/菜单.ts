@@ -93,6 +93,7 @@ const OMS菜单: 菜单节点 = {
         页面('oms-ebay-orders', 'eBay订单', '/oms/orders/ebay', 20, '用户规划', '已确认'),
         页面('oms-temu-orders', 'Temu订单', '/oms/orders/temu', 30, '用户规划', '已确认'),
         页面('oms-temu-authorization', 'Temu店铺授权', '/oms/orders/temu-authorization', 40, '用户规划', '已确认'),
+        页面('oms-temu-products', 'Temu在线商品', '/oms/orders/temu-products', 50, '用户规划', '已确认'),
       ],
     },
     {

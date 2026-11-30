@@ -1,4 +1,4 @@
-import { serviceRules, validateRule, type RuleCondition } from './规则模型'
+import { serviceRules, validateRule, mailStageOptions, type RuleCondition } from './规则模型'
 import { 解析条件定点值, 读取范围边界 } from '../订单规则/规则条件定义'
 import { handlerIdFromLegacy, handlerOptions } from '@/组件/客服处理人/处理人'
 import { applyRuleHandler } from '../eBay站内信/会话处理人'
@@ -67,7 +67,12 @@ export function applyIncomingRules(c: Conversation, messageId: string, facts: In
     c.statusRevision = (c.statusRevision ?? 0) + 1
     changes.push(`标注${c.status === 'processed' ? '已处理' : '待处理'}`)
   }
-  if (action.prioritize && c.priority !== action.priority) { c.priority = action.priority; changes.push('更新优先级') }
+  if (action.setStage && action.stage && c.stage !== action.stage) {
+    const before = mailStageOptions.find(stage => stage.value === c.stage)?.label ?? '未设置'
+    const after = mailStageOptions.find(stage => stage.value === action.stage)!.label
+    c.stage = action.stage
+    changes.push('设置阶段：' + before + ' → ' + after)
+  }
   if (changes.length) recordMailOperation(c, '系统', '站内信规则', `${rule.name} · 来信 ${messageId}：${changes.join('、')}`)
 }
 

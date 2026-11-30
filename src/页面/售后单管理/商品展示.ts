@@ -3,6 +3,7 @@ import type { ReturnRecord } from '../eBay退换货申请/模型'
 import type { AfterSaleItem, AfterSaleRecord } from './会话'
 import { canViewAfterSale } from './权限'
 import { resolveAfterSaleSource } from './来源关联'
+import { afterSaleSourceKind, resolveInquiryAfterSaleSource } from './来源身份'
 
 export interface AfterSaleDisplayItem extends AfterSaleItem { skuSourceNote: string }
 type ItemIdentity = Pick<AfterSaleItem, 'lineId' | 'sku' | 'title'>
@@ -24,6 +25,11 @@ function displayItem<T extends ItemIdentity>(item: T, source?: ReturnRecord): T 
 export function afterSaleDisplayItems(
   record: AfterSaleRecord, sources: readonly ReturnRecord[] = returnSession.records,
 ): AfterSaleDisplayItem[] {
+  if (afterSaleSourceKind(record) === 'INR_REQUEST') {
+    const source = canViewAfterSale(record) ? resolveInquiryAfterSaleSource(record).row : undefined
+    const hidden = source?.inquiry?.inquiryContentOnHold === true
+    return record.items.map(item => ({ ...item, title: hidden ? '平台已隐藏商品内容' : item.title, skuSourceNote: '' }))
+  }
   const source = canViewAfterSale(record) ? resolveAfterSaleSource(record, sources).row : undefined
   return record.items.map(item => displayItem(item, source))
 }

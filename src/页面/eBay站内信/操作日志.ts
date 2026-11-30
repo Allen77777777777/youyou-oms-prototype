@@ -8,9 +8,8 @@ export function recordMailOperation(conversation: Conversation, operator: string
 }
 
 /** 仅记录发生的实际变更；标签的选择顺序不构成业务变更。 */
-export function changeMailProperty<K extends 'assignee' | 'priority' | 'tags' | 'flagged'>(conversation: Conversation, key: K, value: Conversation[K], operator: string, action: string, content: string): boolean {
-  const before = key === 'priority' ? conversation.priority ?? 'normal' : conversation[key]
-  const same = key === 'tags' ? JSON.stringify([...(conversation.tags ?? [])].sort()) === JSON.stringify([...(value as string[] | undefined ?? [])].sort()) : before === value
+export function changeMailProperty<K extends 'assignee' | 'stage' | 'tags' | 'flagged'>(conversation: Conversation, key: K, value: Conversation[K], operator: string, action: string, content: string): boolean {
+  const same = key === 'tags' ? JSON.stringify([...(conversation.tags ?? [])].sort()) === JSON.stringify([...(value as string[] | undefined ?? [])].sort()) : conversation[key] === value
   if (same) return false
   conversation[key] = value
   recordMailOperation(conversation, operator, action, content)

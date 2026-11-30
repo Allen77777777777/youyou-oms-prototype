@@ -4,8 +4,10 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import Detail from './纠纷详情.vue'
 import { createDisputeData } from './数据'
-import { disputeRecords } from './模型'
+import { disputeRecords, submitAction } from './模型'
 import { clearHandlingView, handlingView } from './办理会话'
+import { activeAfterSaleActor, afterSaleActors, afterSaleRecords, recordsForSource, resolveInquiryAfterSaleContext } from '../售后单管理/会话'
+import { reconcileInquiryRefundEvidence } from './售后联动'
 
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] })
 const dialog = { props: ['modelValue', 'title'], template: '<section v-if="modelValue" role="dialog"><h2>{{ title }}</h2><slot/><slot name="footer"/></section>' }
@@ -26,6 +28,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-05T07:00:00Z'))
   disputeRecords.value = createDisputeData()
+  afterSaleRecords.value = []
+  activeAfterSaleActor.value = afterSaleActors[1]!
 })
 afterEach(() => { wrapper?.unmount(); disputeRecords.value.forEach(clearHandlingView); ElMessage.closeAll(); vi.useRealTimers() })
 
@@ -37,17 +41,112 @@ describe('eBay 纠纷按对象办理', () => {
     await click('全额退款')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
     expect(wrapper.get('.action-form').text()).toContain('GBP 23.90')
+    const fields = wrapper.get('[aria-label="售后单信息"]')
+    expect(fields.text()).toContain('OUT-LIGHT-BL')
+    expect(fields.text()).toContain('OMS-DEMO-DS-101')
+    expect(fields.text()).toContain('本次数量')
+    expect(fields.get('[aria-label="售后单备注"]').attributes('placeholder')).toBe('仅在售后单中保存')
+    expect(fields.find('input[role="spinbutton"]').exists()).toBe(false)
     await click('确认内容')
-    await click('确认申请全额退款')
+    expect(wrapper.get('[role="alert"]').text()).toContain('系统售后原因')
+    const reason = wrapper.getComponent({ name: 'ElSelect' })
+    reason.vm.$emit('update:modelValue', '未收到')
+    await click('确认内容')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('同时创建售后单 · 无需审核')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('OUT-LIGHT-BL')
+    await click('确认提交')
     expect(wrapper.get('[role="alert"]').text()).toContain('核对金额')
     expect(record.pending).toBeNull()
     await wrapper.get('[role="dialog"] input[type=checkbox]').setValue(true)
-    await click('确认申请全额退款')
+    await click('确认提交')
     expect(record.pending?.action).toBe('REFUND')
+    const no = record.pending?.refundAfterSale?.no
+    expect(no).toBeTruthy()
+    expect(recordsForSource(record.shopId, 'INR_REQUEST', record.id)).toEqual([expect.objectContaining({
+      no, kind: '全额退款', executionResult: '已登记，待核实执行结果',
+    })])
     expect(wrapper.find('.action-list').exists()).toBe(false)
     await click('核查办理结果')
     expect(record.status).toBe('CLOSED')
     expect(wrapper.text()).toContain('已核实平台退款 GBP 23.90')
+    expect(recordsForSource(record.shopId, 'INR_REQUEST', record.id)).toEqual([expect.objectContaining({
+      no, actualAmount: { value: '23.90', currency: 'GBP' }, executionResult: '平台已确认退款',
+    })])
+    expect(wrapper.get('[aria-label="本请求的售后单"]').text()).toContain(no)
+  })
+  it('退款原请求重试展示原售后单，只读回显原原因和内部备注', async () => {
+    const record = open('DEMO-INR-101')
+    const draft = { afterSaleReason: '未收到', afterSaleNote: '核对过承运商轨迹' }
+    expect(submitAction(record, 'REFUND', draft, record.revision)).toBe('')
+    const pending = record.pending!
+    const no = pending.refundAfterSale!.no
+    expect(reconcileInquiryRefundEvidence(record, pending.operationId!, { outcome: 'FAILED', message: '明确未生效' })).toBe(true)
+    // 仅演示平台重新核验后已满足原请求重试资格这一输入。
+    record.pending = null
+    record.owner = '卖家'
+    record.inquiry!.refundOutcome = undefined
+    await flushPromises()
+    await click('全额退款')
+    const fields = wrapper.get('[aria-label="售后单信息"]')
+    expect(fields.text()).toContain(no)
+    expect(fields.text()).toContain(draft.afterSaleReason)
+    expect(fields.text()).toContain(draft.afterSaleNote)
+    expect(fields.find('input[role="combobox"]').exists()).toBe(false)
+    expect(fields.find('textarea').exists()).toBe(false)
+    await click('确认内容')
+    expect(wrapper.get('[role="dialog"]').text()).toContain(`原请求重试 · 售后单 ${no}`)
+    expect(wrapper.get('[role="dialog"]').text()).toContain(draft.afterSaleNote)
+  })
+  it('重发先登记待审核售后单，并且不提交原请求的 eBay 动作', async () => {
+    const record = open('DEMO-INR-101')
+    await click('重发')
+    const form = wrapper.get('[aria-label="重发售后单"]')
+    expect(form.text()).toContain('OUT-LIGHT-BL')
+    form.getComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', '未收到')
+    await click('提交售后单')
+    expect(record.pending).toBeNull()
+    expect(recordsForSource(record.shopId, 'INR_REQUEST', record.id)).toEqual([expect.objectContaining({
+      kind: '重发', approval: '待审核', systemOrderNo: 'OMS-DEMO-DS-101',
+    })])
+    expect(wrapper.get('[aria-label="本请求的售后单"]').text()).toContain('等待重发审核')
+  })
+  it('切换操作身份会撤销原人的退款确认与重发草稿', async () => {
+    const record = open('DEMO-INR-101')
+    await click('全额退款')
+    wrapper.getComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', '未收到')
+    await click('确认内容')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+    activeAfterSaleActor.value = afterSaleActors[0]!
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(handlingView(record).drafts.REFUND).toBeUndefined()
+    await click('重发')
+    expect(wrapper.find('[aria-label="重发售后单"]').exists()).toBe(true)
+    activeAfterSaleActor.value = afterSaleActors[2]!
+    await flushPromises()
+    expect(wrapper.find('[aria-label="重发售后单"]').exists()).toBe(false)
+    expect(handlingView(record).reshipDraft).toBeUndefined()
+    expect(wrapper.findAll('button').some(item => ['全额退款', '重发'].includes(item.text().trim()))).toBe(false)
+    expect(afterSaleRecords.value).toHaveLength(0)
+  })
+  it('重发商品 SKU 变化时撤回提交条件并要求重填', async () => {
+    const record = open('DEMO-INR-101')
+    await click('重发')
+    const form = wrapper.get('[aria-label="重发售后单"]')
+    form.getComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', '未收到')
+    const original = resolveInquiryAfterSaleContext(record)!.order.items[0]!
+    const sku = original.systemSku
+    try {
+      original.systemSku = 'OUT-LIGHT-UPDATED'
+      await flushPromises()
+      expect(form.get('[role="alert"]').text()).toContain('原订单商品或数量已变化')
+      expect(form.findAll('button').some(item => item.text() === '提交售后单')).toBe(false)
+      expect(afterSaleRecords.value).toHaveLength(0)
+      await click('重新核对商品')
+      expect(form.text()).toContain('OUT-LIGHT-UPDATED')
+      expect(handlingView(record).reshipDraft?.reason).toBe('')
+      expect(Object.values(handlingView(record).reshipDraft?.quantities || {})).toEqual([0])
+    } finally { original.systemSku = sku }
   })
   it('暂缓的 Case 只跟踪平台复核，关联未收到货请求保留同店身份', async () => {
     const record = open('DEMO-CASE-102')

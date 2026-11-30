@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createConversations } from './数据'
 import { mailSession, resetMailSession } from './会话'
-import { defaultMailPriority, mailTags, tagOptions } from './邮箱模型'
+import { mailStageOptions, mailTags, tagOptions } from './邮箱模型'
 import { countMailTagReferences, deleteMailTag, mailTagDefinitions, MAX_MAIL_TAGS, resetMailTagDefinitions, saveMailTag, tagStyle, validateMailTag } from './设置模型'
 import { currentHandlerId } from '@/组件/客服处理人/处理人'
 import { resetMailAccessProfiles } from './权限与协作'
@@ -17,9 +17,12 @@ describe('站内信标签设置', () => {
     expect(JSON.stringify(mailTagDefinitions)).toBe(before)
   })
 
-  it('所有初始会话默认普通，字典和筛选共用同一响应式数组', () => {
-    expect(createConversations().every(conversation => conversation.priority === 'normal')).toBe(true)
-    expect(defaultMailPriority).toBe('normal')
+  it('会话样例覆盖三个阶段，平台通知默认未设置', () => {
+
+    const conversations = createConversations()
+    expect(conversations.filter(c => c.source === 'ebay').every(c => c.stage === undefined)).toBe(true)
+    expect(new Set(conversations.flatMap(c => c.stage ?? []))).toEqual(new Set(mailStageOptions.map(option => option.value)))
+    expect(mailStageOptions.map(option => option.label)).toEqual(['售前', '售中', '售后'])
     expect(mailTagDefinitions).toHaveLength(6)
     expect(mailTags).toBe(mailTagDefinitions)
     expect(tagOptions).toBe(mailTagDefinitions)

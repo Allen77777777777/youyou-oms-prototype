@@ -1,14 +1,15 @@
+import { 是否支持比价币种 } from './比价币种'
 import { 中台系统用户资料 } from './规则基础选项'
 import { 创建尺寸配置, 创建材积组, 校验尺寸配置, 校验材积配置, 尺寸配置摘要, 材积配置摘要, type 尺寸配置, type 材积组 } from './尺寸材积模型'
 
 export type 条件字段 =
   | 'platformCode' | 'siteCode' | 'storeId'
   | 'countryCode' | 'platformShippingMethod' | 'orderAddress' | 'stateProvince' | 'city' | 'shippingWarehouse' | 'shippingChannel'
-  | 'orderWeight' | 'orderAmount' | 'transactionAmount' | 'orderShippingAmount' | 'buyerPaidShipping' | 'buyerMessage' | 'unitPrice'
+  | 'packageGoodsAmount' | 'orderWeight' | 'orderAmount' | 'transactionAmount' | 'orderShippingAmount' | 'buyerPaidShipping' | 'buyerMessage' | 'unitPrice'
   | 'productDimensions' | 'warehouseSku' | 'platformSku' | 'warehouseSkuQuantity' | 'specifiedWarehouseSku' | 'salesOwner' | 'volume'
   | 'lengthWidthHeight' | 'dimensionSum' | 'longestSide' | 'secondSide' | 'lengthGirth'
   | 'storeName' | 'fulfillmentMode' | 'platformOrderStatus'
-export type 条件比较方式 = '等于' | '不等于' | '包含' | '不包含' | '介于' | '存在' | '不存在'
+export type 条件比较方式 = '大于' | '等于' | '不等于' | '包含' | '不包含' | '介于' | '存在' | '不存在'
 export interface 规则范围 {
   value: string
   upperValue?: string
@@ -43,8 +44,15 @@ export const 条件分组: { title: string; fields: 条件字段[] }[] = [
   { title: '订单信息', fields: ['orderWeight', 'orderAmount', 'buyerPaidShipping', 'buyerMessage', 'unitPrice'] },
   { title: '货品信息', fields: ['productDimensions', 'warehouseSku', 'platformSku', 'warehouseSkuQuantity', 'lengthWidthHeight', 'dimensionSum', 'longestSide', 'secondSide', 'lengthGirth', 'salesOwner', 'volume'] },
 ]
+const 投保条件分组: typeof 条件分组 = [
+  { title: '包裹金额', fields: ['packageGoodsAmount'] },
+  { title: '适用范围', fields: ['platformCode', 'storeId', 'countryCode', 'shippingWarehouse', 'shippingChannel'] },
+  { title: '货品信息', fields: ['warehouseSku', 'platformSku'] },
+]
+export const 投保条件字段 = 投保条件分组.flatMap(组 => 组.fields)
 export const 收件信息条件字段: 条件字段[] = ['platformCode', 'storeId', 'countryCode', 'stateProvince', 'city', 'orderAddress', 'shippingWarehouse', 'shippingChannel']
 export function 读取可选条件分组(type: string): { title: string; fields: 条件字段[] }[] {
+  if (type === '投保规则') return 投保条件分组
   if (type === '收件信息规则') return [{ title: '基础信息', fields: ['platformCode', 'storeId'] }, { title: '收件信息', fields: ['countryCode', 'stateProvince', 'city', 'orderAddress'] }, { title: '物流信息', fields: ['shippingWarehouse', 'shippingChannel'] }]
   if (type === '拆单规则') return 条件分组.map(组 => ({ ...组, fields: 组.fields.filter(field => field !== 'warehouseSku') }))
   return 条件分组.map(组 => ({ ...组, fields: 组.title === '物流信息' && (type === '审单规则' || type === '订单标发规则') ? [...组.fields, 'shippingWarehouse'] : [...组.fields] }))
@@ -61,6 +69,7 @@ export const 条件定义: Record<条件字段, 条件元数据> = {
   shippingWarehouse: { label: '发货仓库', kind: 'multi' },
   shippingChannel: { label: '物流渠道', kind: 'multi' },
   orderWeight: { label: '订单重量（kg）', kind: 'range', unit: 'kg' },
+  packageGoodsAmount: { label: '包裹商品金额', kind: 'text', money: true },
   orderAmount: { label: '订单总金额范围', kind: 'range', money: true },
   // 已移除的条件仅保留元数据以展示存量配置，不映射为其他金额。
   transactionAmount: { label: '订单交易额范围', kind: 'range', money: true },
@@ -107,6 +116,7 @@ export function 读取条件多选值(condition: 规则条件): string[] {
 export function 条件操作符(field: 条件字段): 规则条件['operator'][] {
   const definition = 条件定义[field]
   if (!definition) return []
+  if (field === 'packageGoodsAmount') return ['大于']
   if (field === 'buyerMessage') return ['包含', '等于', '不等于', '不包含', '存在', '不存在']
   if (field === 'warehouseSku' || field === 'platformSku') return ['等于', '不等于', '包含', '不包含']
   if (是否多行文本字段(field)) return ['包含', '不包含']
@@ -151,6 +161,11 @@ export function 校验条件配置(condition: 规则条件): string {
   if (!Object.prototype.hasOwnProperty.call(条件定义, condition.field)) return '请选择有效条件字段'
   if (是否已移除条件(condition.field)) return `${条件字段名[condition.field]}已移除，请删除该条件`
   const definition = 条件定义[condition.field]
+  if (condition.field === 'packageGoodsAmount') {
+    if (condition.operator !== '大于') return '包裹商品金额须严格大于门槛'
+    if (!/^\d{1,16}(?:\.\d{1,8})?$/.test(文本(condition.value))) return '请输入非负金额，整数最多16位，小数最多8位'
+    return 是否支持比价币种(condition.currency) ? '' : '请选择投保门槛币种'
+  }
   if (condition.field === 'productDimensions') {
     if (!condition.dimensionRules) return '旧产品尺寸条件须按公式重新配置，请核对原值'
     if (condition.operator !== '等于') return '产品尺寸公式须重新确认匹配方式'
@@ -219,6 +234,7 @@ export function 校验条件配置(condition: 规则条件): string {
 export function 格式化条件值(condition: 规则条件): string {
   const definition = 条件定义[condition.field]
   if (!definition || condition.operator === '存在' || condition.operator === '不存在') return ''
+  if (condition.field === 'packageGoodsAmount') return [文本(condition.value), 文本(condition.currency)].filter(Boolean).join(' ')
   if (condition.field === 'productDimensions' && condition.dimensionRules) return 尺寸配置摘要(condition.dimensionRules)
   if (condition.field === 'volume' && condition.volumeGroups) return 材积配置摘要(condition.volumeGroups)
   if (condition.field === 'lengthWidthHeight') return condition.dimensionRanges ? ([['length', '长度'], ['width', '宽度'], ['height', '高度']] as const).map(([key, label]) => {

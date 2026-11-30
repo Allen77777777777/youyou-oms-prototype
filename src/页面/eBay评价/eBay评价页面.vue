@@ -15,7 +15,7 @@ import { reviewSession as session } from './会话'
 import CustomerServiceLogList from '@/组件/客服日志/日志列表.vue'
 import { addReviewNote, canLeaveBuyerFeedback, canReplyToReview, createReviewFilters, exportBuyerFeedbackCsv, exportReviewsCsv, filterBuyerFeedback, filterReviews, formatReviewTime, getBuyerFeedbackBlockedReason, getBuyerFeedbackResult, getLinkedBuyerFeedback, getReviewDisplay, getReviewOperationLogs, isEffectiveReview, leaveBuyerFeedback, replyToReview, updateReviewHandling } from './模型'
 import { getAvailableFeedbackTemplates, useFeedbackTemplate } from '../消息模板管理/评价模板模型'
-import { getBuyerFeedbackMethod, getLinkedBuyerFeedbackStatus } from './模型'
+import { getBuyerFeedbackMethod, getLinkedBuyerFeedbackStatus, getReviewRevisionBefore, NEGATIVE_REVIEW_REMOVED } from './模型'
 import { getReviewReasonOptions } from './原因分类模型'
 import ReasonManager from './原因分类管理.vue'
 import BuyerFeedbackSummary from './买家好评记录.vue'
@@ -91,6 +91,7 @@ const replyEligible = canReplyToReview
 const needsAttention = (r: ReviewRecord) => isEffectiveReview(r) && r.commentType !== 'POSITIVE' && r.handlingStatus !== 'resolved'
 const results = computed(() => base.value.filter(r => queue.value === 'all' || (queue.value === 'attention' ? needsAttention(r) : replyEligible(r))))
 const rows = computed(() => results.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
+const rowDisplays = computed(() => new Map(rows.value.map(row => [row, getReviewDisplay(row)])))
 const buyerBase = computed(() => filterBuyerFeedback(session.buyerFeedback, applied).filter(r => appliedBuyerMethod.value === 'all' || (buyerResult(r).status !== 'not_submitted' && getBuyerFeedbackMethod(r).source === appliedBuyerMethod.value)))
 const buyerResults = computed(() => buyerBase.value.filter(r => inBuyerQueue(r, queue.value)))
 const buyerRows = computed(() => buyerResults.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
@@ -139,6 +140,7 @@ const detail = computed(() => {
   return matches.length === 1 ? matches[0] : undefined
 })
 const detailDisplay = computed(() => detail.value ? getReviewDisplay(detail.value) : undefined)
+const detailRevisionBefore = computed(() => detail.value ? getReviewRevisionBefore(detail.value) : undefined)
 const detailOpen = computed({ get: () => !!detail.value, set: (open: boolean) => {
   if (open) return
   detailKey.value = undefined
@@ -295,7 +297,14 @@ watch(() => route.fullPath, applyRoute, { immediate: true })
         <ElTableColumn type="selection" width="38" />
         <ElTableColumn label="店铺 / 买家" width="150"><template #default="{ row }"><div class="review-shop">{{ row.shopName }}</div><div class="review-secondary"><BuyerLink :shop-id="row.shopId" :buyer-id="row.buyerId" /></div><small class="review-time">{{ formatTime(row.createdAt) }}</small></template></ElTableColumn>
         <ElTableColumn label="商品 / 订单" min-width="135"><template #default="{ row }"><button class="review-link review-product" @click="openDetail(row as ReviewRecord)">{{ row.title }}</button><div class="review-secondary">SKU：{{ row.sku }}</div><button class="review-order-link" @click="openDetail(row as ReviewRecord); detailTab = 'order'">{{ row.orderNo || '未关联订单' }}</button></template></ElTableColumn>
-        <ElTableColumn label="买家评价" min-width="175"><template #default="{ row }"><div class="review-rating"><ElTag :type="typeTone(row.commentType)" size="small" effect="light">{{ typeLabel(row.commentType) }}</ElTag><span v-if="row.automated" class="review-auto">eBay自动评价</span><ElTag v-if="row.platformState !== 'ENTERED'" type="info" size="small" effect="plain">{{ stateLabel(row.platformState) }}</ElTag></div><button class="review-comment" :title="getReviewDisplay(row as ReviewRecord).content" @click="openDetail(row as ReviewRecord)">{{ getReviewDisplay(row as ReviewRecord).content }}</button></template></ElTableColumn>
+        <ElTableColumn label="买家评价" min-width="175"><template #default="{ row }">
+          <div class="review-rating"><ElTag :type="typeTone(row.commentType)" size="small" effect="light">{{ typeLabel(row.commentType) }}</ElTag><span v-if="row.automated" class="review-auto">eBay自动评价</span><ElTag v-if="row.platformState !== 'ENTERED'" type="info" size="small" effect="plain">{{ stateLabel(row.platformState) }}</ElTag></div>
+          <div v-if="rowDisplays.get(row as ReviewRecord)?.removalReason" class="review-removal">
+            <button type="button" class="review-link review-removal-notice" @click="openDetail(row as ReviewRecord)">{{ NEGATIVE_REVIEW_REMOVED }}</button>
+            <span class="review-removal-reason">{{ rowDisplays.get(row as ReviewRecord)?.removalReason }}</span>
+          </div>
+          <button v-if="row.commentType !== 'NEGATIVE' || !rowDisplays.get(row as ReviewRecord)?.removalReason" type="button" class="review-comment" :title="rowDisplays.get(row as ReviewRecord)?.content" @click="openDetail(row as ReviewRecord)">{{ rowDisplays.get(row as ReviewRecord)?.content }}</button>
+        </template></ElTableColumn>
         <ElTableColumn label="卖家回复" min-width="180"><template #default="{ row }">
           <div class="review-seller-reply" v-prototype="annotation('sellerReply', '卖家回复独立列')">
             <template v-if="getReviewDisplay(row as ReviewRecord).reply"><button class="review-comment review-seller-reply-text" :title="getReviewDisplay(row as ReviewRecord).reply?.text" @click="openDetail(row as ReviewRecord)">{{ getReviewDisplay(row as ReviewRecord).reply?.text }}</button><small class="review-time">{{ getReviewDisplay(row as ReviewRecord).reply?.by }} · {{ formatTime(getReviewDisplay(row as ReviewRecord).reply!.at) }}</small></template>
@@ -329,6 +338,10 @@ watch(() => route.fullPath, applyRoute, { immediate: true })
       <div v-if="detail && detailDisplay" class="review-detail" v-prototype="annotation('detail', '评价详情与订单上下文')">
         <div class="review-detail-main"><div class="review-detail-heading"><ElTag :type="typeTone(detail.commentType)">{{ typeLabel(detail.commentType) }}</ElTag><div><strong><BuyerLink :shop-id="detail.shopId" :buyer-id="detail.buyerId" /></strong><b class="review-detail-order">平台订单号：{{ detail.orderNo || '未关联订单' }}</b><span>{{ detail.shopName }} · {{ formatTime(detail.createdAt) }}（北京时间）</span></div></div>
           <div class="review-detail-meta"><span>评价ID：{{ detail.id }}</span><span>来源：{{ detail.automated ? 'eBay自动评价' : '买家主动评价' }}</span><span>平台状态：{{ stateLabel(detail.platformState) }}</span></div>
+          <div v-if="detailDisplay.removalReason" class="review-removal review-detail-removal">
+            <strong class="review-removal-notice">{{ NEGATIVE_REVIEW_REMOVED }}</strong>
+            <span class="review-removal-reason">{{ detailDisplay.removalReason }}</span>
+          </div>
           <div class="review-followup-actions" v-prototype="annotation('followup', '评价跟进与给买家好评')">
             <MailVerificationLink v-if="contactVerifications(detail).length" :targets="contactVerifications(detail)" /><ElTooltip v-else :disabled="!contactBlockedReason(detail)" :content="contactBlockedReason(detail)" placement="top"><span><ElButton type="primary" :icon="ChatDotRound" :disabled="!!contactBlockedReason(detail)" @click="contactBuyer(detail)">联系买家</ElButton></span></ElTooltip>
             <TicketSourceActions :source="reviewTicketSource(detail)" button-style="plain" />
@@ -336,7 +349,27 @@ watch(() => route.fullPath, applyRoute, { immediate: true })
             <ElButton @click="detailTab = 'order'">订单与售后</ElButton>
           </div>
           <div class="review-detail-tabs" role="tablist" aria-label="评价详情内容" v-prototype="annotation('operationLogs', '评价操作日志')"><button v-for="item in [{ id: 'feedback', label: '评价与回复' }, { id: 'order', label: '订单与物流' }, { id: 'history', label: '操作日志' }]" :key="item.id" :class="{ active: detailTab === item.id }" @click="detailTab = item.id as typeof detailTab">{{ item.label }}</button></div>
-          <template v-if="detailTab === 'feedback'"><article class="review-original"><h3>买家给店铺的评价</h3><p>{{ detailDisplay.content }}</p><details v-if="detailDisplay.translation"><summary>翻译参考</summary><p>{{ detailDisplay.translation }}</p></details></article><article v-if="detailDisplay.followup" class="review-followup"><h3>买家追加评论</h3><p>{{ detailDisplay.followup.text }}</p><small>{{ formatTime(detailDisplay.followup.at) }}</small></article><article class="review-public-reply" v-prototype="annotation('reply', '回复评价')"><h3>回复买家评价</h3><template v-if="detailDisplay.reply"><p>{{ detailDisplay.reply.text }}</p><small>{{ detailDisplay.reply.by }} · {{ formatTime(detailDisplay.reply.at) }}</small></template><template v-else><p class="review-muted">{{ detail.automated ? 'eBay自动评价不能回复评价。' : !isEffectiveReview(detail) ? '当前平台状态不支持回复。' : '暂无回复。提交后会公开显示在买家评价下方。' }}</p><ElButton v-if="replyEligible(detail)" type="primary" @click="openReply(detail)">回复评价</ElButton></template></article>
+          <template v-if="detailTab === 'feedback'">
+            <article v-if="detail.commentType !== 'NEGATIVE' || !detailDisplay.removalReason" class="review-original">
+              <h3>买家给店铺的评价</h3>
+              <div v-if="detailRevisionBefore !== undefined" class="review-revision-comparison">
+                <section class="review-revision-before">
+                  <h4>修改前</h4>
+                  <p>{{ detailRevisionBefore }}</p>
+                </section>
+                <section class="review-revision-after">
+                  <h4>修改后</h4>
+                  <p>{{ detailDisplay.content }}</p>
+                  <details v-if="detailDisplay.translation"><summary>翻译参考</summary><p>{{ detailDisplay.translation }}</p></details>
+                </section>
+              </div>
+              <template v-else>
+                <p>{{ detailDisplay.content }}</p>
+                <details v-if="detailDisplay.translation"><summary>翻译参考</summary><p>{{ detailDisplay.translation }}</p></details>
+              </template>
+            </article>
+            <article v-if="detailDisplay.followup" class="review-followup"><h3>买家追加评论</h3><p>{{ detailDisplay.followup.text }}</p><small>{{ formatTime(detailDisplay.followup.at) }}</small></article>
+            <article class="review-public-reply" v-prototype="annotation('reply', '回复评价')"><h3>回复买家评价</h3><template v-if="detailDisplay.reply"><p>{{ detailDisplay.reply.text }}</p><small>{{ detailDisplay.reply.by }} · {{ formatTime(detailDisplay.reply.at) }}</small></template><template v-else><p class="review-muted">{{ detail.automated ? 'eBay自动评价不能回复评价。' : !isEffectiveReview(detail) ? '当前平台状态不支持回复。' : '暂无回复。提交后会公开显示在买家评价下方。' }}</p><ElButton v-if="replyEligible(detail)" type="primary" @click="openReply(detail)">回复评价</ElButton></template></article>
             <article class="review-buyer-detail" v-prototype="annotation('buyerRecord', '详情给买家好评记录')"><div class="review-section-heading"><h3>给买家好评</h3><ElTag type="success" size="small" effect="plain">卖家 → 买家</ElTag></div><p class="review-direction-help">显示在买家的信用评价档案中，与上方回复分别记录。</p><BuyerFeedbackSummary :record="linkedBuyer(detail)" :blocked-reason="linkedBuyer(detail)?.status !== 'sent' ? linkedBuyerStatus(detail).reason : undefined" /><ElButton v-if="linkedBuyer(detail) && canLeave(linkedBuyer(detail)!)" type="success" plain @click="openLinkedBuyer(detail)">给买家好评</ElButton></article>
           </template>
           <template v-else-if="detailTab === 'order'"><section class="review-context-block"><h3>关联交易</h3><dl><dt>平台订单号</dt><dd>{{ detail.orderNo || '未关联' }}</dd><dt>订单行标识</dt><dd>{{ detail.orderLineItemId }}</dd><dt>商品</dt><dd>{{ detail.title }}</dd><dt>系统 SKU</dt><dd>{{ detail.sku }}</dd><dt>平台 SKU</dt><dd>{{ detail.platformSku }}</dd><dt>Item ID</dt><dd>{{ detail.listingId }}</dd></dl></section><section class="review-context-block"><h3>履约与物流</h3><dl><dt>发货仓库</dt><dd>{{ detail.logistics.warehouse || '—' }}</dd><dt>物流渠道</dt><dd>{{ detail.logistics.channel || '—' }}</dd><dt>跟踪号</dt><dd>{{ detail.logistics.trackingNumber || '—' }}</dd><dt>物流状态</dt><dd>{{ detail.logistics.status || '暂无资料' }}</dd></dl></section><section class="review-context-block"><h3>售后与沟通</h3><p>{{ detail.afterSalesSummary }}</p><ElButton :icon="ChatDotRound" :disabled="!linkedConversation" @click="openLinkedMail">打开关联站内信</ElButton><p v-if="!linkedConversation" class="review-muted">暂无准确关联的站内信会话</p></section></template>

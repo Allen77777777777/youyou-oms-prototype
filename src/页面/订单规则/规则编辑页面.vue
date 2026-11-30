@@ -54,7 +54,7 @@ async function 保存(保存项: 订单规则) {
   if (保存项.type === '合单规则' && 原项?.enabled && !保存项.enabled) {
     if (!await 确认合单规则退出([原项.id], { message: `保存后“${保存项.name}”将停止筛选新订单进入公共合单池。`, title: '保存并停用合单规则', confirmButtonText: '保存并结束相关等待', cancelButtonText: '继续编辑' })) return
   } else if (保存项.enabled || (原项 && 原项.enabled !== 保存项.enabled)) {
-    try { await ElMessageBox.confirm(`保存后“${保存项.name}”将${保存项.enabled ? '参与' : '不再参与'}后续${保存项.type === '收件信息规则' ? '新建订单的收件信息处理及试算' : 保存项.type === '审单规则' ? '审单规则执行及试算' : 保存项.type === '拆单规则' ? '拆单规则执行及试算' : 保存项.type === '合单规则' ? '公共合单池订单筛选及试算' : '规则试算'}。`, 保存项.enabled ? '保存启用规则' : '保存并停用规则', { confirmButtonText: 保存项.enabled ? '保存并启用' : '保存并停用', cancelButtonText: '继续编辑', type: 'warning' }) } catch { return }
+    try { await ElMessageBox.confirm(`保存后“${保存项.name}”将${保存项.enabled ? '参与' : '不再参与'}后续${保存项.type === '投保规则' ? '新履约单的投保判断及包裹试算' : 保存项.type === '收件信息规则' ? '新建订单的收件信息处理及试算' : 保存项.type === '审单规则' ? '审单规则执行及试算' : 保存项.type === '拆单规则' ? '拆单规则执行及试算' : 保存项.type === '合单规则' ? '公共合单池订单筛选及试算' : '规则试算'}。`, 保存项.enabled ? '保存启用规则' : '保存并停用规则', { confirmButtonText: 保存项.enabled ? '保存并启用' : '保存并停用', cancelButtonText: '继续编辑', type: 'warning' }) } catch { return }
   }
   if (!会话仍有效()) return void ElMessage.warning('编辑已结束，本次保存已取消')
   if (!检查版本()) return void ElMessage.warning('确认期间规则已变化，请重新打开编辑')

@@ -1,9 +1,11 @@
 import type { 全渠道订单 } from '../全渠道订单/类型'
 import { 共享订单 } from '../订单处理/演示会话'
-import type { AfterSaleRecord } from './会话'
+import { hasInquiryRefundConflict, type AfterSaleRecord } from './会话'
 import { activeAfterSaleActor, canViewAfterSale, type AfterSaleActor } from './权限'
 import { resolveAfterSaleSource } from './来源关联'
 import { resolveReshipOrderIdentity } from './重发订单关联'
+
+export const inquiryRefundConflictMessage = '原退款回执与已记录结果冲突，待核查'
 
 export type AfterSaleResultGroup = '待核查' | '失败' | '等待买家决定' | '买家拒绝' | '处理中' | '已确认' | '待审核' | '已停止' | '其他'
 export const afterSaleResultOptions: Array<{ value: AfterSaleResultGroup; label: string }> = [
@@ -14,11 +16,14 @@ const knownResults: Record<string, AfterSaleResultGroup> = {
   '等待重发审核': '待审核',
   '已登记，待核实执行结果': '待核查',
   '平台结果待核实': '待核查',
+  '退款结果待核查': '待核查',
   '平台已确认退款，实退金额待核实': '待核查',
   '平台提交失败': '失败',
   '平台明确失败': '失败',
   '平台退款失败': '失败',
+  '平台退款明确失败': '失败',
   '已提交，待平台回查': '处理中',
+  '平台已受理退款，等待资金结果': '处理中',
   '退款处理中': '处理中',
   '买家已接受报价，退款处理中': '处理中',
   '已报价，待买家决定': '等待买家决定',
@@ -26,6 +31,7 @@ const knownResults: Record<string, AfterSaleResultGroup> = {
   '买家已拒绝报价': '买家拒绝',
   '买家拒绝报价': '买家拒绝',
   '平台退款成功': '已确认',
+  '平台已确认退款': '已确认',
   '退款成功': '已确认',
   '已退款': '已确认',
   '平台已确认退货安排': '已确认',
@@ -44,7 +50,8 @@ const present = (text: string, group: AfterSaleResultGroup) => ({ text, group, t
 export function resolveAfterSaleReshipOrder(record: AfterSaleRecord, orders: 全渠道订单[] = 共享订单.value, actor: AfterSaleActor = activeAfterSaleActor.value): 全渠道订单 | undefined {
   if (!canViewAfterSale(record, actor)) return
   const order = resolveReshipOrderIdentity(record, orders)
-  return order && canViewAfterSale({ shopId: order.storeId }, actor) ? order : undefined
+  const recordedStoreId = record.reshipDraft?.storeId
+  return order && (!recordedStoreId || recordedStoreId === order.storeId) && canViewAfterSale({ shopId: order.storeId }, actor) ? order : undefined
 }
 
 /** 筛选分组是展示投影；保留本次办理原文，不从金额是否为空反推执行结果。 */
@@ -58,7 +65,7 @@ export function afterSaleResultPresentation(record: AfterSaleRecord, orders: 全
     return present('重发' + state, group)
   }
   const text = record.executionResult?.trim() || '尚未取得办理结果'
-  const group = knownResults[text] || (text.startsWith('未提交：') ? '失败' : '其他')
+  const group = hasInquiryRefundConflict(record) ? '待核查' : knownResults[text] || (text.startsWith('未提交：') ? '失败' : '其他')
   return present(text, group)
 }
 

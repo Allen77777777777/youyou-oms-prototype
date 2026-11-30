@@ -101,6 +101,12 @@ export function createReviews(): ReviewRecord[] {
   records[1]!.eligibleForRevision = true
   records[1]!.followup = { text: 'The parcel has now arrived. I am checking the item.', at: '2026-10-29T12:00:00+08:00', by: records[1]!.buyerId }
 
+  Object.assign(records[4]!, {
+    previousCommentType: 'NEGATIVE',
+    previousContent: 'The original item did not work after installation.',
+    content: 'The replacement works well. Thank you for sorting this out.',
+    translation: '更换后的商品可以正常使用，感谢帮我解决问题。',
+  } satisfies Partial<ReviewRecord>)
   records[7]!.platformState = 'WITHDRAWN'
   records[10]!.platformState = 'HIDDEN'
   records[14]!.platformState = 'REVISED'
@@ -108,6 +114,7 @@ export function createReviews(): ReviewRecord[] {
   records[20]!.eligibleForRevision = false
   records[21]!.platformState = 'REVISION_DECLINED_OR_EXPIRED'
   records[21]!.eligibleForRevision = false
+  records[21]!.commentTextRemovedPerPolicy = true
   for (const item of [records[7]!, records[10]!, records[14]!]) item.eligibleForRevision = false
   // 两条超过默认最近30天的样例用于验证历史筛选。
   records[46]!.createdAt = '2026-09-20T08:30:00+08:00'

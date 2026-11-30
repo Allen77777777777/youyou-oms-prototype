@@ -1,4 +1,4 @@
-import { ref, watch } from 'vue'
+import { watch } from 'vue'
 import { createCustomerServiceLog } from '@/组件/客服日志/日志工具'
 import { currentHandlerName } from '@/组件/客服处理人/处理人'
 import { 转换eBay时间 } from '../eBay订单/时间工具'
@@ -11,7 +11,11 @@ import { enrichInquiryCaseAuditFixtures } from './退款与案件对齐样例'
 import { enrichPaymentAuditFixtures } from './支付争议对齐样例'
 import { auditRefundReceipt, enrichRefundFlowFixtures, refundEligibilityReceipt } from './退款回执样例'
 import { actionLabels, type ActionCode, type ActionDraft, type DisputeKind, type DisputeQueue, type DisputeRecord } from './类型'
+import { disputeRecords } from './记录会话'
+import { inquiryRefundHasConflict, reconcileInquiryRefundSale, reconcileRecordedInquiryRefund, registerInquiryRefundSale } from './售后联动'
+import { canViewAfterSale, hasUnresolvedOrCompletedInquiryRefund } from '../售后单管理/会话'
 export * from './类型'
+export { disputeRecords } from './记录会话'
 
 export function createAlignedDisputeData() {
   const rows = createDisputeData()
@@ -20,7 +24,7 @@ export function createAlignedDisputeData() {
   enrichRefundFlowFixtures(rows)
   return rows
 }
-export const disputeRecords = ref<DisputeRecord[]>(createAlignedDisputeData())
+disputeRecords.value = createAlignedDisputeData()
 type Identity = Pick<DisputeRecord, 'shopId' | 'kind' | 'id'>
 export function recordKey(row: Identity) { return JSON.stringify([row.shopId, row.kind, row.id]) }
 export function findRecord(shopId: string, kind: DisputeKind, id: string) {
@@ -86,8 +90,10 @@ export function availableActions(row: DisputeRecord): ActionCode[] {
   if (row.kind === 'INR_REQUEST' && row.inquiry && row.status === 'OPEN' && !row.links.some(link => link.kind === 'EBAY_CASE')) {
     const info = row.inquiry
     const scopedActions = info.primaryAction || info.secondaryActions ? [info.primaryAction, ...(info.secondaryActions || [])] : row.actions
+    const canRefund = canViewAfterSale(row) && !info.refundBlockReason && info.refundOutcome !== 'FAILED' &&
+      !hasUnresolvedOrCompletedInquiryRefund(info) && !inquiryRefundHasConflict(row)
     return row.actions.filter(action => inquiryActions.includes(action) && (action === 'MESSAGE' ? info.messageAllowed === true : scopedActions.includes(action))
-      && !(action === 'REFUND' && (info.refundBlockReason || ['FAILED', 'UNKNOWN', 'ACCEPTED', 'COMPLETED'].includes(info.refundOutcome || ''))))
+      && (action !== 'REFUND' || canRefund))
   }
   if (row.kind === 'PAYMENT_DISPUTE' && row.payment) {
     return paymentAvailableActions(row).filter(action => paymentActions.includes(action) &&
@@ -148,7 +154,7 @@ function logRecheck(row: DisputeRecord, at: string, result: string, content: str
   logs.push({ ...createCustomerServiceLog('系统', '核查' + actionLabels[pending.action],
     `原提交人：${pending.submittedBy || '未记录'}；${content}`, result, at), relatedId, submittedBy: pending.submittedBy })
 }
-/** 受理与外部办理结果分开。只在本地形成记录，不向平台、仓库或售后单写入。 */
+/** 原型只记录本地提交，退款须先关联本笔售后单。 */
 export function submitAction(row: DisputeRecord, action: ActionCode, draft: ActionDraft, expectedRevision: number, at = new Date().toISOString()): string {
   const current = findRecord(row.shopId, row.kind, row.id)
   if (current !== row || current.revision !== expectedRevision) return '记录版本已变化，请刷新后重新核对。'
@@ -157,6 +163,13 @@ export function submitAction(row: DisputeRecord, action: ActionCode, draft: Acti
   const actor = currentHandlerName.value
   const operation = createCustomerServiceLog(actor, actionLabels[action], operationSummary(row, action, draft),
     ['TRACKING', 'MESSAGE', 'EVIDENCE'].includes(action) ? '成功' : '已提交', at)
+  let refundAfterSale
+  if (action === 'REFUND') {
+    const result = registerInquiryRefundSale(row, operation.id, draft.afterSaleReason, draft.afterSaleNote)
+    if (!result.link) return result.error
+    refundAfterSale = result.link
+    operation.content = `${operation.content}；关联售后单 ${refundAfterSale.no}`
+  }
   ;(row.operationLogs ??= []).push(operation)
   row.revision++
   if (action === 'TRACKING') {
@@ -184,6 +197,8 @@ export function submitAction(row: DisputeRecord, action: ActionCode, draft: Acti
     row.nextStep = '刷新核查平台回执'
     row.owner = '待核实'
     if (action === 'REFUND') {
+      row.pending.refundAfterSale = refundAfterSale
+      row.inquiry!.refundAfterSale = refundAfterSale
       row.inquiry!.refundStatus = '待回查'
       row.inquiry!.refundOutcome = 'UNKNOWN'
       row.inquiry!.refundFailure = undefined
@@ -221,7 +236,10 @@ export function refreshRecord(row: DisputeRecord, at = new Date().toISOString())
   if (current !== row) return '记录已更新，请重新打开详情。'
   row.syncedAt = at
   const pending = row.pending
-  if (!pending) return '已刷新当前记录。'
+  if (!pending) {
+    reconcileRecordedInquiryRefund(row)
+    return inquiryRefundHasConflict(row) ? '退款回执存在冲突，请核对原执行结果。' : '已刷新当前记录。'
+  }
   const { action, draft } = pending
   let detail = ''
   if (action === 'ESCALATE') {
@@ -244,6 +262,18 @@ export function refreshRecord(row: DisputeRecord, at = new Date().toISOString())
     detail = draft.message?.trim() || ''
   } else if (action === 'REFUND') {
     const auditReceipt = auditRefundReceipt(row)
+    const defaultReceipt = auditReceipt ? undefined : inquiryRefundReceipts[recordKey(row)]
+    const refund = auditReceipt?.outcome === 'COMPLETED' ? auditReceipt.refund : defaultReceipt && {
+      id: defaultReceipt.id, status: defaultReceipt.status, amount: defaultReceipt.amount,
+    }
+    const unknownMessage = '尚未取得退款结果，请稍后继续核查，勿重复申请。'
+    const result = auditReceipt?.outcome === 'FAILED' || auditReceipt?.outcome === 'ACCEPTED' ? auditReceipt : refund ? { outcome: 'COMPLETED' as const, receipt: refund }
+      : { outcome: 'UNKNOWN' as const, message: unknownMessage }
+    if (!reconcileInquiryRefundSale(row, result)) {
+      const message = '本次平台回执与原售后单的关联待核实，请勿重复申请退款。'
+      logRecheck(row, at, '待核查', message)
+      return message
+    }
     if (auditReceipt?.outcome === 'FAILED') {
       const info = row.inquiry!
       info.refundOutcome = 'FAILED'
@@ -259,51 +289,41 @@ export function refreshRecord(row: DisputeRecord, at = new Date().toISOString())
       logEvent(row, at, '平台回查', row.progress, auditReceipt.message)
       return row.progress
     }
-    if (auditReceipt?.outcome === 'UNKNOWN') {
-      row.inquiry!.refundOutcome = 'UNKNOWN'
-      const message = '尚未取得退款结果，请稍后继续核查，勿重复申请。'
+    if (auditReceipt?.outcome === 'ACCEPTED') {
+      const message = '平台已受理退款，等待资金结果。'
+      if (row.inquiry!.refundOutcome !== 'ACCEPTED') {
+        row.inquiry!.refundOutcome = 'ACCEPTED'
+        row.inquiry!.refundStatus = '平台已受理退款'
+        row.progress = '平台已受理退款'
+        row.nextStep = '继续核查退款资金结果'
+        logEvent(row, at, '平台回查', row.progress, message)
+      }
+      logRecheck(row, at, '已受理', message)
+      return message
+    }
+    if (!refund) {
+      const accepted = row.inquiry!.refundOutcome === 'ACCEPTED'
+      if (!accepted) row.inquiry!.refundOutcome = 'UNKNOWN'
+      const message = accepted ? '平台已受理，退款资金结果仍待核查。' : unknownMessage
       logRecheck(row, at, '待核查', message)
       return message
     }
-    if (auditReceipt?.outcome === 'COMPLETED') {
-      const info = row.inquiry!
-      const refunds = info.refunds ??= []
-      if (!refunds.some(refund => refund.id === auditReceipt.refund.id)) refunds.push(auditReceipt.refund)
-      info.refundOutcome = 'COMPLETED'
-      info.refundFailure = undefined
-      info.refundStatus = '已核实平台退款 ' + auditReceipt.refund.amount.currency + ' ' + auditReceipt.refund.amount.value
-      if (auditReceipt.closed) {
-        info.closedAt = auditReceipt.closedAt
-        row.status = 'CLOSED'
-        row.statusText = '请求已关闭'
-        row.owner = '已结束'
-      } else row.owner = '待核实'
-      row.progress = auditReceipt.closed ? '已核实平台退款和关闭回执' : '已核实平台退款'
-      row.nextStep = '查看退款记录'
-      detail = info.refundStatus
-    } else {
-      const receipt = inquiryRefundReceipts[recordKey(row)]
-      if (!receipt) {
-        const message = '尚未取得退款结果，请稍后继续核查。'
-        logRecheck(row, at, '待核查', message)
-        return message
-      }
-      const refunds = row.inquiry!.refunds ??= []
-      if (!refunds.some(refund => refund.id === receipt.id)) refunds.push({ id: receipt.id, status: receipt.status, amount: { ...receipt.amount } })
-      row.inquiry!.refundStatus = '已核实平台退款 ' + receipt.amount.currency + ' ' + receipt.amount.value
-      row.inquiry!.refundOutcome = 'COMPLETED'
-      if (receipt.closed) {
-        row.inquiry!.closedAt = receipt.closedAt
-        row.status = 'CLOSED'
-        row.statusText = '请求已关闭'
-        row.owner = '已结束'
-      } else {
-        row.owner = '待核实'
-      }
-      row.progress = receipt.closed ? '已核实平台退款和关闭回执' : '已核实平台退款'
-      row.nextStep = '查看退款记录'
-      detail = row.inquiry!.refundStatus
-    }
+    const closure = auditReceipt?.outcome === 'COMPLETED' ? auditReceipt : defaultReceipt
+    const info = row.inquiry!
+    const refunds = info.refunds ??= []
+    if (!refunds.some(record => record.id === refund.id)) refunds.push({ ...refund, amount: { ...refund.amount } })
+    info.refundOutcome = 'COMPLETED'
+    info.refundFailure = undefined
+    info.refundStatus = '已核实平台退款 ' + refund.amount.currency + ' ' + refund.amount.value
+    if (closure?.closed) {
+      info.closedAt = closure.closedAt
+      row.status = 'CLOSED'
+      row.statusText = '请求已关闭'
+      row.owner = '已结束'
+    } else row.owner = '待核实'
+    row.progress = closure?.closed ? '已核实平台退款和关闭回执' : '已核实平台退款'
+    row.nextStep = '查看退款记录'
+    detail = info.refundStatus
   } else if (row.payment) {
     row.payment.response = actionLabels[action]
     row.payment.responseCode = action === 'ACCEPT' ? 'SELLER_ACCEPT' : action === 'ACCEPT_RETURN' ? 'SELLER_ACCEPT_WITH_RETURN' : 'SELLER_CONTEST'
@@ -346,7 +366,8 @@ export function refreshRecord(row: DisputeRecord, at = new Date().toISOString())
 
 export function recheckRefundEligibility(row: DisputeRecord, at = new Date().toISOString()): string {
   if (findRecord(row.shopId, row.kind, row.id) !== row || row.pending || row.kind !== 'INR_REQUEST' ||
-      row.status !== 'OPEN' || row.owner === '已结束' || row.inquiry?.refundOutcome !== 'FAILED' || !row.inquiry.refundFailure?.retryable) {
+      row.status !== 'OPEN' || row.owner === '已结束' || !canViewAfterSale(row) || inquiryRefundHasConflict(row) ||
+      hasUnresolvedOrCompletedInquiryRefund(row.inquiry) || row.inquiry?.refundOutcome !== 'FAILED' || !row.inquiry.refundFailure?.retryable) {
     return '当前不能重新核验退款条件，请核查原办理结果。'
   }
   const receipt = refundEligibilityReceipt(row)

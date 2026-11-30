@@ -124,6 +124,9 @@ export interface 规则拆单候选 {
 }
 
 export interface 履约单摘要 {
+  insuranceRequired?: boolean | null
+  insuranceDecision?: import('../订单规则/投保规则判定').投保判断快照
+  insurancePendingRules?: import('../订单规则/规则逻辑').订单规则[]
   /** 本地自动化隔离：异常恢复的路径交人工推单，重新审核新建履约后不继承。 */
   autoPushHold?: boolean
   fulfillmentOrderNo: string

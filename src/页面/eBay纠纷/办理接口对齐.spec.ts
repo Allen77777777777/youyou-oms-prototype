@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { recordsForSource } from '../售后单管理/会话'
 import { createAlignedDisputeData, disputeRecords, availableActions, findRecord, recheckRefundEligibility, refreshRecord, submitAction, validateAction } from './模型'
 import { disputeShippingLocation } from './办理接口边界'
 import { clearHandlingView } from './办理会话'
@@ -9,6 +10,7 @@ import { initializeDisputeContext, resolveDisputeOrder } from './客服关联'
 import { 共享订单 } from '../订单处理/演示会话'
 import Detail from './纠纷详情.vue'
 import type { DisputeRecord } from './类型'
+import { reconcileInquiryRefundEvidence } from './售后联动'
 
 const record = (id: string): DisputeRecord => disputeRecords.value.find(row => row.id === id)!
 beforeEach(() => { disputeRecords.value = createAlignedDisputeData() })
@@ -46,7 +48,8 @@ describe('逾期应答与退款回查的接口边界', () => {
     expect(row.inquiry!.refunds).toEqual([])
     expect(availableActions(row)).toContain('REFUND')
     const revision = row.revision
-    expect(submitAction(row, 'REFUND', {}, revision)).toBe('')
+    initializeDisputeContext(row, 'order')
+    expect(submitAction(row, 'REFUND', { afterSaleReason: '未收到' }, revision)).toBe('')
     expect(row.inquiry!.refundOutcome).toBe('UNKNOWN')
     expect(row.inquiry!.refunds).toEqual([])
     expect(availableActions(row)).toEqual([])
@@ -74,6 +77,45 @@ describe('逾期应答与退款回查的接口边界', () => {
     expect(blocked.inquiry!.refundFailure?.retryable).toBe(false)
     expect(availableActions(blocked)).not.toContain('REFUND')
     expect(blocked.inquiry!.refunds).toEqual([])
+  })
+  it.each([['DEMO-INR-121', 'UNKNOWN', '退款结果待核查'], ['DEMO-INR-122', 'FAILED', '平台退款明确失败']])(
+    '%s 只更新原售后单的 %s 结果', (id, outcome, expected) => {
+      const row = record(id)
+      initializeDisputeContext(row, 'order')
+      row.pending = null
+      row.owner = '卖家'
+      delete row.inquiry!.refundOutcome
+      expect(submitAction(row, 'REFUND', { afterSaleReason: '未收到' }, row.revision)).toBe('')
+      const before = record(id).pending?.refundAfterSale?.no
+      refreshRecord(row)
+      refreshRecord(row)
+      const records = recordsForSource(row.shopId, 'INR_REQUEST', row.id)
+      expect(records).toHaveLength(1)
+      expect(records[0]).toMatchObject({ no: before, executionResult: expected, inquiryRefundAttempts: [{ outcome }] })
+      expect(records[0]!.actualAmount).toBeUndefined()
+    },
+  )
+  it('退款已受理会持续保留原笔，晚到金额只核对原退款凭证', () => {
+    const row = record('DEMO-INR-123')
+    initializeDisputeContext(row, 'order')
+    expect(submitAction(row, 'REFUND', { afterSaleReason: '未收到' }, row.revision)).toBe('')
+    const attemptId = row.pending!.operationId!
+    expect(refreshRecord(row)).toContain('等待资金结果')
+    expect(refreshRecord(row)).toContain('等待资金结果')
+    const sale = recordsForSource(row.shopId, 'INR_REQUEST', row.id)[0]!
+    expect(sale.inquiryRefundAttempts).toMatchObject([{ id: attemptId, outcome: 'ACCEPTED' }])
+    expect(sale.actualAmount).toBeUndefined()
+    expect(availableActions(row)).toEqual([])
+    expect(reconcileInquiryRefundEvidence(row, attemptId, { outcome: 'COMPLETED', receipt: { id: 'DEMO-123-PAID', statusCode: 'COMPLETED' } })).toBe(true)
+    row.pending = null
+    const money = { currency: 'GBP', value: '23.90' }
+    row.inquiry!.refunds = [{ id: 'OTHER-REFUND', status: '已完成', statusCode: 'COMPLETED', amount: money }]
+    refreshRecord(row)
+    expect(sale.actualAmount).toBeUndefined()
+    row.inquiry!.refunds.push({ id: 'DEMO-123-PAID', status: '已完成', statusCode: 'COMPLETED', amount: money })
+    refreshRecord(row)
+    expect(sale.actualAmount).toEqual(money)
+    expect(recordsForSource(row.shopId, 'INR_REQUEST', row.id)).toHaveLength(1)
   })
   it('其他承运商名称不能冒充代码，显式代码及名称均按请求保留', () => {
     const row = record('DEMO-INR-101')

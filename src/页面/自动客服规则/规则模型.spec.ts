@@ -269,16 +269,22 @@ describe('自动客服规则配置边界', () => {
     expect(source.enabled).toBe(false); expect(serviceRuleLogs.value).toHaveLength(0)
   })
   it('分配动作可单独设置处理状态或标签，不强制指派；未勾选字段不校验', () => {
-    const rule = valid(); Object.assign(rule.assignment, { assign: false, assignee: '', status: true, workStatus: 'processed', tag: false, tagIds: ['deleted'], prioritize: false })
+    const rule = valid(); Object.assign(rule.assignment, { assign: false, assignee: '', status: true, workStatus: 'processed', tag: false, tagIds: ['deleted'], setStage: false })
     expect(validateRule(rule)).toBeUndefined()
     rule.assignment.status = false; expect(validateRule(rule)).toContain('至少选择一项执行动作')
     rule.assignment.tag = true; expect(validateRule(rule)).toContain('有效标签')
     rule.assignment.tagIds = [mailTagDefinitions[0]!.id]; expect(validateRule(rule)).toBeUndefined()
+    rule.assignment.tag = false
+    rule.assignment.setStage = true
+    expect(validateRule(rule)).toBe('请选择有效阶段')
+    rule.assignment.stage = 'inSale'
+    expect(validateRule(rule)).toBeUndefined()
+    expect(actionSummary(rule)).toEqual(['阶段：售中'])
   })
   it('四动作组合保存只更新规则，不更改站内信或订单资料', () => {
     const before = JSON.stringify(mailSession)
     const session = createEditor('assignment', 'new'); session.draft = valid(); session.draft.id = ''; session.draft.name = '四动作规则'
-    Object.assign(session.draft.assignment, { assign: true, status: true, tag: true, tagIds: [mailTagDefinitions[0]!.id], prioritize: true, priority: 'urgent' })
+    Object.assign(session.draft.assignment, { assign: true, status: true, tag: true, tagIds: [mailTagDefinitions[0]!.id], setStage: true, stage: 'afterSale' })
     expect(saveEditor(session)).toBeUndefined()
     expect(serviceRules.value.find(item => item.name === session.draft.name)?.assignment).toEqual(session.draft.assignment)
     expect(JSON.stringify(mailSession)).toBe(before)

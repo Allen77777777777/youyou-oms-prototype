@@ -1,18 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { 订单金额 } from '../全渠道订单/类型'
 import { 格式化金额 } from '../全渠道订单/订单工具'
-import { 订单金额字段 as 字段 } from '../全渠道订单/订单金额字段'
+import { 订单金额展示项 } from '../全渠道订单/订单金额字段'
 import AmountFieldHelp from '../全渠道订单/金额字段帮助.vue'
 
-defineProps<{ amount: 订单金额 }>()
-
+const props = defineProps<{ amount: 订单金额 }>()
+const 字段 = computed(() => 订单金额展示项(props.amount))
 </script>
 
 <template>
   <dl class="订单金额摘要">
     <div v-for="项 in 字段" :key="项.key" :class="{ 总金额: 项.key === 'orderAmount' }">
       <dt>{{ 项.label }}<AmountFieldHelp :label="项.label" :description="项.description" />：</dt>
-      <dd>{{ 格式化金额(amount[项.key]) }}</dd>
+      <dd>{{ 格式化金额(项.value) }}</dd>
     </div>
   </dl>
 </template>

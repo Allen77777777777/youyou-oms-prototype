@@ -2,6 +2,7 @@ import type { CustomerServiceLog } from '@/组件/客服日志/日志工具'
 export type ReviewCommentType = 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE'
 export type ReviewHandlingStatus = 'pending' | 'processing' | 'resolved'
 export type ReviewPlatformState = 'ENTERED' | 'WITHDRAWN' | 'HIDDEN' | 'REVISED' | 'REVISION_OPEN' | 'REVISION_DECLINED_OR_EXPIRED'
+type ReviewCommentVisibility = 'HIDDEN' | 'WITHDRAWN'
 export type ReviewSource = 'all' | 'buyer' | 'automated'
 export type BuyerFeedbackSendSource = 'manual' | 'automation' | 'external' | 'unknown'
 
@@ -34,6 +35,14 @@ export interface ReviewRecord {
   platformSku: string
   listingId: string
   commentType: ReviewCommentType
+  /** 同一评价 ID 经核实确由买家改评时的原评分。 */
+  previousCommentType?: ReviewCommentType
+  /** 改评前已留存的原评价正文。 */
+  previousContent?: string
+  previousContentState?: ReviewCommentVisibility
+  previousContentRemovedPerPolicy?: boolean
+  feedbackCommentState?: ReviewCommentVisibility
+  commentTextRemovedPerPolicy?: boolean
   content: string
   translation: string
   createdAt: string

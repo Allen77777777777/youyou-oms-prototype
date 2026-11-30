@@ -1,6 +1,6 @@
 import type { PaymentDetails, PaymentFile, PaymentReturnAddress } from './支付争议证据'
 import type { CustomerServiceLog } from '@/组件/客服日志/日志工具'
-export const kindLabels = { INR_REQUEST: 'Item not received', EBAY_CASE: 'Case', PAYMENT_DISPUTE: 'Payment dispute' } as const
+export const kindLabels = { INR_REQUEST: '未收到货请求', EBAY_CASE: 'eBay 介入案件', PAYMENT_DISPUTE: '支付争议' } as const
 export type DisputeKind = keyof typeof kindLabels
 export const queues = ['全部', '待卖家处理', '等待结果', '申诉跟进', '已结束'] as const
 export type DisputeQueue = typeof queues[number]
@@ -15,7 +15,10 @@ export interface ActionDraft {
   evidenceRequest?: string; evidenceFiles?: File[]; evidenceNote?: string
   paymentReturnAddress?: PaymentReturnAddress
   platformRevision?: number
+  afterSaleReason?: string
+  afterSaleNote?: string
 }
+export interface RefundAfterSaleLink { no: string; requestId: string }
 export interface Money {
   value: string; currency: string
   convertedFromValue?: string; convertedFromCurrency?: string; exchangeRate?: string
@@ -63,6 +66,7 @@ export interface InquiryDetails {
   refundBlockReason?: string
   refundFailure?: { code: string; message: string; retryable: boolean; at?: string }
   refundOutcome?: 'UNKNOWN' | 'ACCEPTED' | 'FAILED' | 'COMPLETED'
+  refundAfterSale?: RefundAfterSaleLink
   referralOptions?: { code: string; label: string }[]
 }
 export interface CaseDecision {
@@ -93,6 +97,7 @@ export interface DisputeRecord {
   operationLogs?: DisputeOperationLog[]
   actions: ActionCode[]; referralReasons: string[]; pending: {
     action: ActionCode; draft: ActionDraft; decisionId?: string; submittedBy?: string; operationId?: string
+    refundAfterSale?: RefundAfterSaleLink
   } | null
   inquiry?: InquiryDetails
   caseInfo?: {

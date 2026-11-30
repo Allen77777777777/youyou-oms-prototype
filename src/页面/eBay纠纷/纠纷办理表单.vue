@@ -10,6 +10,11 @@ import OriginalTrackingPicker from './选择原单跟踪.vue'
 import RefundBreakdown from './退款明细.vue'
 import { normalizedInquiryTrackings } from './办理接口边界'
 import type { OriginalTracking } from './原单跟踪'
+import { resolveInquiryAfterSaleContext } from '../售后单管理/会话'
+import SaleFields from '../售后单管理/售后单联填字段.vue'
+import SaleSummary from '../售后单管理/确认摘要.vue'
+import { inquiryAfterSaleInput, inquiryRefundSaleError, linkedInquiryRefundSale } from './售后联动'
+import { disputeAnnotations } from './标注'
 
 const props = defineProps<{ record: DisputeRecord; action: ActionCode }>()
 const emit = defineEmits<{ close: []; submitted: []; reload: []; evidence: [] }>()
@@ -21,7 +26,7 @@ const requiresReview = computed(() => ['REFUND','ESCALATE','APPEAL','ACCEPT','AC
 const description: Record<ActionCode, string> = {
   TRACKING: '核对实际发运的包裹，提交后将更新本请求的物流信息。',
   MESSAGE: '买家将在这条未收到货请求中看到你的回复。',
-  REFUND: '按平台的卖家侧估算申请全额退款，实际金额和退款结果以回执为准。',
+  REFUND: '按平台的卖家侧估算申请全额退款，同时登记售后办理。实际退款以平台回执为准。',
   ESCALATE: '将尚未解决的问题提交给 eBay，受理后可进入关联案件继续跟进。',
   APPEAL: '说明原裁决遗漏的新事实，提交给 eBay 复核。',
   ACCEPT: '同意买家的支付争议，后续跟进平台的退款及结案记录。',
@@ -31,7 +36,7 @@ const description: Record<ActionCode, string> = {
 }
 const normalLabel = computed(() => ({ TRACKING: '提交跟踪信息', MESSAGE: '发送请求内留言', EVIDENCE: '归集证据' } as Partial<Record<ActionCode,string>>)[props.action])
 const confirmLabel = computed(() => ({
-  REFUND: '确认申请全额退款', ESCALATE: '确认请求介入', APPEAL: '确认提交申诉', ACCEPT: '确认接受争议',
+  REFUND: '确认提交', ESCALATE: '确认请求介入', APPEAL: '确认提交申诉', ACCEPT: '确认接受争议',
   ACCEPT_RETURN: '确认接受并要求退回', CONTEST: '确认正式抗辩',
 } as Partial<Record<ActionCode, string>>)[props.action])
 const error = ref('')
@@ -42,10 +47,15 @@ const platformStale = computed(() => isPaymentDecision(props.action) &&
   (!knownPaymentRevision(draft.platformRevision) || draft.platformRevision !== props.record.payment?.platformRevision))
 const stale = computed(() => {
   const latest = handlingBasis(props.record, props.action)
-  return revision !== props.record.revision || platformStale.value || latest.amount !== view.basis.amount || latest.refundBreakdown !== view.basis.refundBreakdown || latest.decisionId !== view.basis.decisionId ||
+  return revision !== props.record.revision || platformStale.value || latest.amount !== view.basis.amount || latest.refundBreakdown !== view.basis.refundBreakdown || latest.refundScope !== view.basis.refundScope || latest.refundOperatorId !== view.basis.refundOperatorId || latest.decisionId !== view.basis.decisionId ||
     latest.decision !== view.basis.decision || !availableActions(props.record).includes(props.action)
 })
 const amount = computed(() => view.basis.amount)
+const refundContext = computed(() => props.action === 'REFUND' ? resolveInquiryAfterSaleContext(props.record) : undefined)
+const priorRefundSale = computed(() => props.action === 'REFUND' ? linkedInquiryRefundSale(props.record) : undefined)
+const refundItems = computed(() => refundContext.value?.lines.map(line => ({
+  lineId: line.lineId, title: line.title, sku: line.sku, quantity: line.maxQuantity,
+})) ?? [])
 
 function selectFiles(event: Event) {
   const input = event.target as HTMLInputElement
@@ -111,8 +121,18 @@ function prepare() {
     }
   } else draft.paymentReturnAddress = undefined
   const payload = { ...draft, evidenceFiles: props.action === 'EVIDENCE' ? attachments.value : undefined }
-  const invalid = validateAction(props.record, props.action, payload)
+  const invalid = validateAction(props.record, props.action, payload) || (props.action === 'REFUND'
+    ? inquiryRefundSaleError(props.record, payload.afterSaleReason, payload.afterSaleNote) : '')
   if (invalid) { error.value = invalid; return }
+  if (props.action === 'REFUND') {
+    const prior = priorRefundSale.value
+    const sale = prior ?? inquiryAfterSaleInput(props.record, '', '全额退款', payload.afterSaleReason ?? '', undefined, payload.afterSaleNote?.trim())
+    if (!sale) { error.value = '请先核实原订单及本次请求涉及的商品和数量。'; return }
+    view.preparedRefundSale = {
+      items: sale.items.map(item => ({ ...item })), systemOrderNo: sale.systemOrderNo,
+      note: sale.note, originalSaleNo: prior?.no,
+    }
+  }
   if (requiresReview.value) {
     prepared.value = payload
     confirmed.value = false
@@ -134,7 +154,7 @@ const buyerPageActive = useBuyerPageActive()
 </script>
 
 <template>
-  <div class="action-form">
+  <div class="action-form" :class="{ 'refund-action': action === 'REFUND' }">
     <h3>{{ actionLabels[action] }}</h3>
     <p class="form-description">{{ description[action] }}</p>
     <ElForm label-position="top" class="dispute-form" @submit.prevent="prepare" @input="error = ''">
@@ -160,6 +180,15 @@ const buyerPageActive = useBuyerPageActive()
       </template>
       <div v-if="moneyAction" class="amount-row"><span>{{ action === 'REFUND' ? '本次预计退款（以平台回执为准）' : '本次争议金额' }}</span><strong>{{ amount }}</strong></div>
       <RefundBreakdown v-if="action === 'REFUND' && record.inquiry?.refundEstimateBreakdown" :amounts="record.inquiry.refundEstimateBreakdown" estimated />
+      <SaleFields v-if="action === 'REFUND'" v-prototype="disputeAnnotations.saleFields" kind="全额退款"
+        :items="refundItems" :original-order="refundContext?.order.systemOrderNo" :read-only="!!priorRefundSale || !refundContext"
+        :reason="priorRefundSale ? priorRefundSale.items[0]?.reason : draft.afterSaleReason"
+        :note="priorRefundSale ? priorRefundSale.note : draft.afterSaleNote" :has-error="!!error"
+        @update:reason="value => { draft.afterSaleReason = value; error = '' }"
+        @update:note="value => { draft.afterSaleNote = value; error = '' }">
+        <template v-if="priorRefundSale" #context><p class="original-sale">原请求重试 · 售后单 {{ priorRefundSale.no }}</p></template>
+        <template #empty><p class="action-error">请先核实原订单及本次请求涉及的商品和数量。</p></template>
+      </SaleFields>
       <fieldset v-if="needsAddress || action === 'CONTEST'" class="return-address"><legend>退回地址{{ needsAddress ? '（必填）' : '（要求退回时填写）' }}</legend><div>
         <ElInput v-model="address.recipient" aria-label="收件人" placeholder="收件人" /><ElInput v-model="address.phone" aria-label="联系电话" placeholder="联系电话" />
         <ElInput v-model="address.street" class="street" aria-label="街道地址" placeholder="街道与门牌号" /><ElInput v-model="address.street2" class="street" aria-label="地址第二行" placeholder="地址第二行：楼层／单元（选填）" /><ElInput v-model="address.city" aria-label="城市" placeholder="城市／地区" />
@@ -184,8 +213,9 @@ const buyerPageActive = useBuyerPageActive()
     <div class="form-actions"><ElButton @click="emit('close')">取消</ElButton>
       <ElButton v-if="stale && availableActions(record).includes(action)" plain @click="emit('reload')">重新核对当前资格</ElButton>
       <ElButton type="primary" :disabled="stale" @click="prepare">{{ requiresReview ? '确认内容' : normalLabel }}</ElButton></div>
-    <ElDialog v-if="prepared" :model-value="buyerPageActive" :title="'确认' + actionLabels[action]" width="min(490px,94vw)" append-to-body :close-on-click-modal="false" @close="buyerPageActive && (prepared = null)">
+    <ElDialog v-if="prepared" :model-value="buyerPageActive" :title="'确认' + actionLabels[action]" :width="action === 'REFUND' ? 'min(500px,94vw)' : 'min(490px,94vw)'" append-to-body :close-on-click-modal="false" @close="buyerPageActive && (prepared = null)">
       <dl class="confirmation"><dt>办理对象</dt><dd>{{ record.id }}</dd><dt>店铺 / 买家</dt><dd>{{ record.shopName }} · <BuyerLink :shop-id="record.shopId" :buyer-id="record.buyer" /></dd>
+        <template v-if="action === 'REFUND'"><dt>操作</dt><dd>{{ actionLabels[action] }}</dd></template>
         <template v-if="moneyAction"><dt>{{ action === 'REFUND' ? '本次预计退款' : '争议金额' }}</dt><dd class="confirm-amount">{{ amount }}</dd></template>
         <template v-if="action === 'ESCALATE'"><dt>介入原因</dt><dd>{{ record.inquiry?.referralOptions?.find(item => item.code === prepared?.reason)?.label || prepared.reason }}</dd></template>
         <template v-if="action === 'APPEAL'"><dt>原裁决</dt><dd>{{ view.basis.decision }}</dd><dt>新证据说明</dt><dd>{{ prepared.message }}</dd></template>
@@ -197,6 +227,10 @@ const buyerPageActive = useBuyerPageActive()
         <template v-if="prepared.returnAddress"><dt>退回地址</dt><dd>{{ prepared.returnAddress }}</dd></template>
       </dl>
       <RefundBreakdown v-if="action === 'REFUND' && record.inquiry?.refundEstimateBreakdown" :amounts="record.inquiry.refundEstimateBreakdown" estimated />
+      <SaleSummary v-if="action === 'REFUND' && view.preparedRefundSale && !stale" kind="全额退款"
+        :title="view.preparedRefundSale.originalSaleNo ? `原请求重试 · 售后单 ${view.preparedRefundSale.originalSaleNo}` : '同时创建售后单 · 无需审核'"
+        :items="view.preparedRefundSale.items" :original-order="view.preparedRefundSale.systemOrderNo"
+        :note="view.preparedRefundSale.note" />
       <p class="review-effect">{{ description[action] }}</p>
       <ElCheckbox v-if="moneyAction" v-model="confirmed" @change="error = ''">{{ action === 'REFUND' ? '已核对退款金额和币种' : '已核对争议金额，同意接受此争议' }}</ElCheckbox>
       <p v-if="error || stale" role="alert" class="action-error">{{ stale ? '资料或办理资格已变化，请返回重新核对。' : error }}</p>
@@ -209,6 +243,8 @@ const buyerPageActive = useBuyerPageActive()
 .tracking-row{display:grid;grid-template-columns:1fr 1.4fr;gap:0 10px}.package-title{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e3e9f0;padding:3px 0;margin-bottom:6px}.add-tracking{margin:0 0 14px}
 .carrier-options,.other-carrier{grid-column:1/-1}.carrier-options{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:-8px;margin-bottom:8px}.carrier-options small{color:#647387}
 .action-form { padding:14px; background:#f7f9fc; border:1px solid #e1e7ef; border-radius:5px; min-width:0; font-size:12px; }
+.refund-action { background:#fff; }
+.original-sale { margin:9px 0 0; color:#647387; overflow-wrap:anywhere; }
 .action-form h3 { font-size:14px; margin:0 0 7px; color:var(--yy-text-heading); }
 .form-description,.review-effect{margin:0 0 14px;color:#647387;line-height:1.7}
 .form-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-top:14px}

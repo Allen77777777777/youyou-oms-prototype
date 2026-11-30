@@ -10,14 +10,14 @@ import MultiFilter from '@/组件/筛选/多选筛选.vue'
 import { 命中多选, 命中字段搜索, 命中时间范围, 校验字段搜索, 校验时间范围, type 搜索字段, type 搜索模式 } from '@/组件/筛选/筛选工具'
 import { 标注状态 } from '@/原型标注/标注状态'
 import { 格式化北京时间 } from '../订单处理/时间展示工具'
-import { activeAfterSaleActor, afterSaleActors, afterSaleFacts, afterSaleKinds, afterSaleReasons, afterSaleRecords, canApproveReship, canViewAfterSale, recordsForReturn, type AfterSaleRecord } from './会话'
+import { activeAfterSaleActor, afterSaleActors, afterSaleFacts, afterSaleKinds, afterSaleReasons, afterSaleRecords, afterSaleSourceId, afterSaleSourceKind, canApproveReship, canViewAfterSale, hasInquiryRefundConflict, recordsForSource, type AfterSaleRecord } from './会话'
 import { initializeAfterSaleDemo } from './演示数据'
 import { afterSaleAnnotation as annotation } from './标注'
 import Detail from './售后单详情.vue'
 import ReviewDialog from './重发审核.vue'
 import PlatformState from './平台售后状态.vue'
-import { resolveAfterSaleSource } from './来源关联'
-import { afterSaleResultOptions, afterSaleResultPresentation, afterSaleTrackingNumbers } from './办理结果'
+import { afterSaleSourceBuyer, afterSaleSourceLabel } from './来源关联'
+import { afterSaleResultOptions, afterSaleResultPresentation, afterSaleTrackingNumbers, inquiryRefundConflictMessage } from './办理结果'
 import { afterSaleDisplayItems } from './商品展示'
 import { afterSaleFailureSummary } from './失败原因'
 
@@ -25,7 +25,8 @@ initializeAfterSaleDemo()
 const route = useRoute()
 const router = useRouter()
 const fields: 搜索字段[] = [
-  { value: 'no', label: '售后单号' }, { value: 'returnId', label: '来源申请号' }, { value: 'orderNo', label: '平台订单号' },
+  { value: 'no', label: '售后单号' }, { value: 'returnId', label: '来源申请号' }, { value: 'inquiryId', label: '未收到货请求编号' },
+  { value: 'orderNo', label: '平台订单号' },
   { value: 'systemOrderNo', label: '原系统订单号' }, { value: 'sku', label: '系统 SKU' }, { value: 'manualOrderNo', label: '重发订单号' },
   { value: 'returnTracking', label: '退货跟踪号' },
 ]
@@ -45,13 +46,21 @@ const pageSize = ref(20)
 const visible = computed(() => afterSaleRecords.value.filter(row => canViewAfterSale(row, activeAfterSaleActor.value)))
 const shops = computed(() => [...new Map(visible.value.map(row => [row.shopId, { value: row.shopId, label: row.shopName }])).values()])
 const currentNo = computed(() => typeof route.query.documentNo === 'string' ? route.query.documentNo : '')
-const selected = computed(() => visible.value.find(row => row.no === currentNo.value))
+function findVisibleSale(no: string) {
+  if (!no) return
+  const matches = afterSaleRecords.value.filter(row => row.no === no)
+  const record = matches.length === 1 ? matches[0] : undefined
+  return record && canViewAfterSale(record) ? record : undefined
+}
+const selected = computed(() => findVisibleSale(currentNo.value))
 const demoMode = 标注状态.标注模式
 
 function searchValue(row: AfterSaleRecord, field: string) {
   if (field === 'sku') return afterSaleDisplayItems(row).map(item => item.sku ?? '')
   if (field === 'returnTracking') return afterSaleTrackingNumbers(row)
-  if (field === 'returnId' || field === 'orderNo' || field === 'systemOrderNo' || field === 'manualOrderNo') return row[field]
+  if (field === 'returnId') return afterSaleSourceKind(row) === 'RETURN' ? afterSaleSourceId(row) : undefined
+  if (field === 'inquiryId') return afterSaleSourceKind(row) === 'INR_REQUEST' ? afterSaleSourceId(row) : undefined
+  if (field === 'orderNo' || field === 'systemOrderNo' || field === 'manualOrderNo') return row[field]
   return row.no
 }
 const filtered = computed(() => {
@@ -68,9 +77,10 @@ const results = computed(() => filtered.value.filter(row => byQueue(row, queue.v
 const pageRows = computed(() => results.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 const checkedNo = ref('')
 const reviewing = ref(false)
-const checked = computed(() => queue.value === '待审核'
-  ? pageRows.value.find(row => row.no === checkedNo.value && canApproveReship(row))
-  : undefined)
+const checked = computed(() => {
+  const record = findVisibleSale(checkedNo.value)
+  return queue.value === '待审核' && record && pageRows.value.includes(record) && canApproveReship(record) ? record : undefined
+})
 const actorId = computed({
   get: () => activeAfterSaleActor.value.id,
   set: (id: string) => { const actor = afterSaleActors.find(item => item.id === id); if (actor) activeAfterSaleActor.value = actor },
@@ -95,10 +105,14 @@ function close() {
   const { documentNo: _documentNo, ...query } = route.query
   void router.replace({ path: route.path, query })
 }
-function showReturnRecords(row: AfterSaleRecord) {
-  draft.value = { ...emptyFilters(), shops: [row.shopId], field: 'returnId', mode: 'exact', keyword: row.returnId }
+function showSourceRecords(row: AfterSaleRecord) {
+  const field = afterSaleSourceKind(row) === 'INR_REQUEST' ? 'inquiryId' : 'returnId'
+  draft.value = { ...emptyFilters(), shops: [row.shopId], field, mode: 'exact', keyword: afterSaleSourceId(row) }
   queue.value = '全部'
   query()
+}
+function sourceCount(row: AfterSaleRecord) {
+  return recordsForSource(row.shopId, afterSaleSourceKind(row), afterSaleSourceId(row)).length
 }
 const reasonText = (row: AfterSaleRecord) => [...new Set(row.items.map(item => item.reason || '待补录'))].join('、') || '待补录'
 function returnQuantities(row: AfterSaleRecord) {
@@ -106,7 +120,8 @@ function returnQuantities(row: AfterSaleRecord) {
   return '批准退回 ' + (approvedReturnQty != null ? approvedReturnQty + ' 件' : '待确认') + ' · 实收 ' + (receivedQty != null ? receivedQty + ' 件' : '待确认')
 }
 const buyerPageActive = useBuyerPageActive()
-function sourceBuyer(row: AfterSaleRecord) { const source = resolveAfterSaleSource(row).row; return source?.detail?.contentOnHold ? undefined : source?.buyerId }
+watch(buyerPageActive, active => { if (!active) clearSelection() }, { flush: 'sync' })
+function inquiryEstimate(row: AfterSaleRecord) { return row.inquiryRefundAttempts?.slice(-1)[0]?.amount ?? row.amount }
 </script>
 
 <template>
@@ -140,10 +155,14 @@ function sourceBuyer(row: AfterSaleRecord) { const source = resolveAfterSaleSour
         <ElTableColumn label="售后单号 / 创建时间" min-width="154">
           <template #default="{ row }"><button class="number-link" @click="open(row.no)">{{ row.no }}</button><div class="sub">{{ 格式化北京时间(row.createdAt) }}</div></template>
         </ElTableColumn>
-        <ElTableColumn label="来源申请 / 来源场景" min-width="143">
-          <template #default="{ row }"><button class="number-link" :aria-label="'查看 ' + row.returnId + ' 的全部处理记录'" @click="showReturnRecords(row as AfterSaleRecord)">{{ row.returnId }}</button><span v-if="recordsForReturn(row.shopId, row.returnId).length > 1" class="count">{{ recordsForReturn(row.shopId, row.returnId).length }} 笔</span><div class="sub">eBay退货申请</div></template>
+        <ElTableColumn label="来源编号 / 来源场景" min-width="143">
+          <template #default="{ row }">
+            <button class="number-link" :aria-label="'查看 ' + afterSaleSourceId(row as AfterSaleRecord) + ' 的全部处理记录'" @click="showSourceRecords(row as AfterSaleRecord)">{{ afterSaleSourceId(row as AfterSaleRecord) }}</button>
+            <span v-if="sourceCount(row as AfterSaleRecord) > 1" class="count">{{ sourceCount(row as AfterSaleRecord) }} 笔</span>
+            <div class="sub">{{ afterSaleSourceLabel(row as AfterSaleRecord) }}</div>
+          </template>
         </ElTableColumn>
-        <ElTableColumn label="店铺 / 买家" min-width="115"><template #default="{ row }">{{ row.shopName }}<div v-if="sourceBuyer(row as AfterSaleRecord)" class="sub"><BuyerLink :shop-id="row.shopId" :buyer-id="sourceBuyer(row as AfterSaleRecord)" /></div></template></ElTableColumn>
+        <ElTableColumn label="店铺 / 买家" min-width="115"><template #default="{ row }">{{ row.shopName }}<div v-if="afterSaleSourceBuyer(row as AfterSaleRecord)" class="sub"><BuyerLink :shop-id="row.shopId" :buyer-id="afterSaleSourceBuyer(row as AfterSaleRecord)" /></div></template></ElTableColumn>
         <ElTableColumn label="平台订单号" min-width="142" prop="orderNo" />
         <ElTableColumn label="商品名称 / 系统 SKU" min-width="176">
           <template #default="{ row }">
@@ -159,10 +178,15 @@ function sourceBuyer(row: AfterSaleRecord) { const source = resolveAfterSaleSour
           <template v-if="row.kind === '退货'">{{ returnQuantities(row as AfterSaleRecord) }}</template>
           <template v-else-if="row.kind === '重发'">申请重发 {{ row.items.reduce((sum: number, item: AfterSaleRecord['items'][number]) => sum + item.quantity, 0) }} 件</template>
           <template v-else-if="row.actualAmount">实退 {{ row.actualAmount.value }} {{ row.actualAmount.currency }}</template>
+          <template v-else-if="afterSaleSourceKind(row as AfterSaleRecord) === 'INR_REQUEST' && inquiryEstimate(row as AfterSaleRecord)">最近一次预计退款 {{ inquiryEstimate(row as AfterSaleRecord)?.value }} {{ inquiryEstimate(row as AfterSaleRecord)?.currency }} · 暂无实退</template>
           <template v-else-if="row.amount">{{ row.actionLabel?.includes('报价') ? '报价' : '拟退' }} {{ row.amount.value }} {{ row.amount.currency }} · 暂无实退</template>
           <template v-else>暂无已确认实退</template>
         </div></template></ElTableColumn>
-        <ElTableColumn label="本次办理结果" min-width="175"><template #default="{ row }"><span class="execution-result" :class="'result-' + afterSaleResultPresentation(row as AfterSaleRecord).tone">{{ afterSaleResultPresentation(row as AfterSaleRecord).text }}</span><div v-if="afterSaleFailureSummary(row as AfterSaleRecord)" class="sub failure-summary">失败原因：{{ afterSaleFailureSummary(row as AfterSaleRecord) }}</div></template></ElTableColumn>
+        <ElTableColumn label="本次办理结果" min-width="175"><template #default="{ row }">
+          <span class="execution-result" :class="'result-' + afterSaleResultPresentation(row as AfterSaleRecord).tone">{{ afterSaleResultPresentation(row as AfterSaleRecord).text }}</span>
+          <div v-if="hasInquiryRefundConflict(row as AfterSaleRecord)" class="sub result-warning">{{ inquiryRefundConflictMessage }}</div>
+          <div v-if="afterSaleFailureSummary(row as AfterSaleRecord)" class="sub failure-summary">失败原因：{{ afterSaleFailureSummary(row as AfterSaleRecord) }}</div>
+        </template></ElTableColumn>
         <ElTableColumn label="审核状态" width="83">
           <template #default="{ row }"><ElTag v-if="row.approval" :type="row.approval === '待审核' ? 'warning' : 'success'" size="small">{{ row.approval }}</ElTag><span v-else class="quiet">无需审核</span></template>
         </ElTableColumn>
@@ -174,10 +198,10 @@ function sourceBuyer(row: AfterSaleRecord) { const source = resolveAfterSaleSour
     </div>
     <footer><span>共 {{ results.length }} 张售后单</span><ElPagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10,20,50]" :total="results.length" layout="sizes, prev, pager, next" size="small" background /></footer>
     <ElDrawer :model-value="buyerPageActive && !!currentNo" title="售后单详情" size="min(820px, 96vw)" class="after-sale-drawer" :destroy-on-close="buyerPageActive" @update:model-value="value => { if (buyerPageActive && !value) close() }">
-      <Detail v-if="selected" :key="selected.no" :record="selected" />
+      <Detail v-if="selected" :key="selected.no" :record="selected" :active="buyerPageActive" />
       <ElEmpty v-else description="未找到可查看的售后单，请核对单号及店铺权限"><ElButton @click="close">返回列表</ElButton></ElEmpty>
     </ElDrawer>
-    <ReviewDialog v-if="reviewing && checked" :key="checked.no" :record="checked" @close="reviewing = false" />
+    <ReviewDialog v-if="buyerPageActive && reviewing && checked" :key="checked.no" :record="checked" @close="reviewing = false" />
   </section>
 </template>
 

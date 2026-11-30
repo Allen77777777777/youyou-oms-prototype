@@ -1,3 +1,4 @@
+import { 投保显示值 } from './履约投保'
 import type { 全渠道订单, 订单商品行 } from '../全渠道订单/类型'
 import type { 订单标志 } from './订单标志模型'
 import type { 仓库执行 } from './演示会话'
@@ -19,6 +20,7 @@ export interface 订单处理筛选条件 {
   channel: string[]
   country: string[]
   flag: string[]
+  insurance: string[]
   inventory: string[]
   remainingShippingTime: string[]
   handler: string[]
@@ -42,7 +44,7 @@ const 商品搜索类型: 订单处理商品搜索类型[] = ['platformItemTitle
 const 日期搜索类型: 订单处理日期类型[] = ['orderedAt', 'paidAt', 'shipByAt', 'lastSyncedAt']
 
 export function 默认订单处理筛选(): 订单处理筛选条件 {
-  return { keyword: '', searchType: 'platformOrderNo', searchMatch: 'contains', platform: [], store: [], warehouse: [], channel: [], country: [], flag: [], inventory: [], remainingShippingTime: [], handler: [], onlyMine: false, dateType: 'orderedAt', dateRange: null }
+  return { keyword: '', searchType: 'platformOrderNo', searchMatch: 'contains', platform: [], store: [], warehouse: [], channel: [], country: [], flag: [], insurance: [], inventory: [], remainingShippingTime: [], handler: [], onlyMine: false, dateType: 'orderedAt', dateRange: null }
 }
 
 /** 编号和 SKU 保留大小写及原始内容，支持换行与常用分隔符。 */
@@ -184,6 +186,7 @@ function 命中来源订单(行: 作业行, 订单: 全渠道订单, 筛选: 订
 
 /** 查询只读投影；不同来源订单不能分别贡献条件拼出一个错误命中。 */
 export function 命中订单处理筛选(行: 作业行, 筛选: 订单处理筛选条件, 上下文: 订单处理筛选上下文): boolean {
+  if (行.stage === '待推单' && 筛选.insurance?.length && (!行.fulfillment || !筛选.insurance.includes(投保显示值(行.fulfillment)))) return false
   if (校验订单处理筛选(筛选) || !命中路由(行, 筛选)) return false
   const 当前时刻 = 上下文.now ?? Date.now()
   return 获取作业来源订单(行, 上下文.orders).some(订单 => 命中来源订单(行, 订单, 筛选, 上下文, 当前时刻))

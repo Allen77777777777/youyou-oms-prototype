@@ -4,9 +4,11 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { nextTick, reactive } from 'vue'
 import Detail from './售后单详情.vue'
 import Shipping from './退回物流.vue'
-import { activeAfterSaleActor, afterSaleActors, afterSaleRecords } from './会话'
+import { activeAfterSaleActor, afterSaleActors, afterSaleRecords, approveReship } from './会话'
 import { initializeAfterSaleDemo } from './演示数据'
 import { createReturnData, returnSession } from '../eBay退换货申请/数据'
+import { 共享订单 } from '../订单处理/演示会话'
+import { createCustomerServiceLog } from '@/组件/客服日志/日志工具'
 
 let wrapper: VueWrapper
 beforeEach(() => {
@@ -88,6 +90,33 @@ describe('售后单详情办理闭环', () => {
     const labels = wrapper.findAll('button').filter(node => node.text() === record.manualOrderNo)
     // 原系统订单入口仍存在，但没有额外的错链“重发手工订单”跳转。
     expect(labels).toHaveLength(1)
+  })
+
+  it('只具有来源店铺权限时隐藏其他店铺的重发安排、进度日志和旧查询内容', async () => {
+    const record = await detail()
+    expect(approveReship(record.no).ok).toBe(true)
+    const order = 共享订单.value.find(value => value.systemOrderNo === record.manualOrderNo)!
+    const dispatchStoreId = 'demo-other-dispatch-store'
+    order.storeId = dispatchStoreId
+    record.reshipDraft!.storeId = dispatchStoreId
+    const hiddenProgress = '跨店发货执行状态'
+    record.resultCheck = { at: '2026-11-24T02:12:00Z', status: 'success', message: hiddenProgress, operator: '运营01' }
+    record.logs?.push(createCustomerServiceLog('系统', '重发执行结果更新', hiddenProgress, '已更新'))
+    await nextTick()
+    try {
+      expect(wrapper.text()).toContain('重发安排')
+      expect(wrapper.text()).toContain(hiddenProgress)
+      expect(wrapper.get('.service-operation-logs').text()).toContain(hiddenProgress)
+      activeAfterSaleActor.value = { ...afterSaleActors[0]!, shopIds: [record.shopId] }
+      await nextTick()
+      expect(wrapper.text()).not.toContain('重发安排')
+      expect(wrapper.text()).not.toContain(hiddenProgress)
+      expect(wrapper.get('.service-operation-logs').text()).not.toContain('重发执行结果更新')
+      expect(wrapper.text()).toContain(record.manualOrderNo)
+      expect(wrapper.findAll('button').some(node => node.text() === record.manualOrderNo)).toBe(false)
+    } finally {
+      共享订单.value = 共享订单.value.filter(value => value !== order)
+    }
   })
 
   it('来源隐藏不暴露运单或旧面单，失败旧资料显示成功读取时间', async () => {

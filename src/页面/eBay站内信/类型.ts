@@ -1,7 +1,8 @@
 import type { CustomerServiceLog } from '@/组件/客服日志/日志工具'
+import type { 仓库状态 } from '../仓配管理/仓配模型'
 export type MessageSource = 'buyer' | 'ebay'
 export type WorkStatus = 'pending' | 'processed' | 'ignored'
-export type MailPriority = 'urgent' | 'high' | 'normal' | 'low'
+export type MailStage = 'preSale' | 'inSale' | 'afterSale'
 export type DeliveryStatus = 'sending' | 'success' | 'failed' | 'unknown'
 export type ContextTab = 'overview' | 'order' | 'logistics' | 'afterSales' | 'disputes' | 'reviews' | 'activity'
 export type MailBusinessSourceKind = 'cancel' | 'return' | 'INR_REQUEST' | 'EBAY_CASE' | 'PAYMENT_DISPUTE'
@@ -40,7 +41,7 @@ export interface Conversation {
   }
   association: 'confirmed' | 'none' | 'pending'; relatedOrderIds: string[]; messages: MailMessage[]
   product?: { title: string; sku: string }; sendScenario: 'success' | 'failed' | 'unknown'
-  priority?: MailPriority; tags?: string[]; lastHandledBy?: string; lastHandledAt?: string; lastHandledAction?: string
+  stage?: MailStage; tags?: string[]; lastHandledBy?: string; lastHandledAt?: string; lastHandledAction?: string
   /** 本地显式处理操作版本，避免旧发送回执覆盖后续人工选择。 */
   statusRevision?: number
   operationLogs?: CustomerServiceLog[]
@@ -69,6 +70,13 @@ export interface ContextRecord {
   details?: Array<{ label: string; value: string }>
 }
 export interface ContextDataset { state: 'ready' | 'not_synced' | 'failed' | 'forbidden'; records: ContextRecord[]; updatedAt?: string }
+export interface SellerCancellationOutbound {
+  packageId: string
+  outboundNo?: string
+  warehouse?: string
+  status: (typeof 仓库状态)[number] | null
+  trackingNumber?: string
+}
 export interface RelatedOrder {
   id: string; shopId: string; buyerId: string; orderNo: string; omsStatus: string; amount: string; currency: string
   shopName?: string
@@ -78,6 +86,19 @@ export interface RelatedOrder {
   /** 只读完整商品行；product/platformProduct 保留原已确认模板上下文。 */
   items?: RelatedOrderItem[]
   platformProduct?: { title: string; sku: string }
+  /** 发起取消前读取的订单及资格事实。缺少证据的存量资料仍可查询既有申请。 */
+  sellerCancellation?: {
+    marketplaceId: string
+    site: string
+    purchasedAt: string
+    payment: 'paid' | 'unpaid' | 'unknown'
+    platformEligible: boolean | null
+    platformReason?: string
+    shippedQuantity: number | null
+    activeWarehouseExecution: boolean | null
+    /** null 或缺失表示未核实，空数组表示已核实无关联出库单。 */
+    outbounds?: SellerCancellationOutbound[] | null
+  }
   disputes: ContextDataset; reviews: ContextDataset; activity: ContextRecord[]
 }
 export interface ReplyDraft { body: string; subject?: string; bodyHtml?: string; attachments: MessageAttachment[]; savedAt?: string; translation?: string }

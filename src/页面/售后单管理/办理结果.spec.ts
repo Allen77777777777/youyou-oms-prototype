@@ -24,7 +24,7 @@ describe('售后单本次办理结果展示', () => {
 
   it('重发随关联OMS执行进度显示，保留原审核登记事实且不把不发货当已完成', () => {
     const record = sample({ kind: '重发', approval: '已审核', manualOrderNo: 'MANUAL-DEMO-RESULT', executionResult: '已创建手工订单' })
-    const order = { ...共享订单.value[0]!, systemOrderNo: record.manualOrderNo!, storeId: record.shopId,
+    const order = { ...共享订单.value[0]!, systemOrderNo: record.manualOrderNo!, platformCode: '手工' as const, storeId: record.shopId,
       manualOrder: { scenario: '售后补寄' as const, originalOrderNo: record.systemOrderNo, afterSaleNo: record.no, requestId: record.requestId, reason: '演示重发', paidConfirmed: false } }
     for (const [status, group] of Object.entries({ 待审核: '处理中', 待推单: '处理中', 待发货: '处理中', 已发货: '已确认', 异常: '待核查', 不发货: '已停止' })) {
       order.processingStatus = status as typeof order.processingStatus
@@ -36,6 +36,8 @@ describe('售后单本次办理结果展示', () => {
     expect(resolveAfterSaleReshipOrder(record, [])).toBeUndefined()
     expect(afterSaleResultPresentation(record, [order, order])).toMatchObject({ group: '待核查' })
     expect(resolveAfterSaleReshipOrder(record, [order, order])).toBeUndefined()
+    expect(resolveAfterSaleReshipOrder(record, [order, { ...order, systemOrderNo: 'DUPLICATE-RESHIP-CLAIM' }])).toBeUndefined()
+    expect(resolveAfterSaleReshipOrder(record, [{ ...order, platformCode: 'eBay' }])).toBeUndefined()
     order.manualOrder.afterSaleNo = 'ANOTHER-SALE'
     expect(afterSaleResultPresentation(record, [order])).toMatchObject({ group: '待核查' })
     expect(resolveAfterSaleReshipOrder(record, [order])).toBeUndefined()

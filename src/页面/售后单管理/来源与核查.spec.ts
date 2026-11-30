@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { resetReturnSession, returnSession } from '../eBay退换货申请/数据'
 import { createReturnActionDraft, prepareReturnAction } from '../eBay退换货申请/模型'
 import { createReturnSaleDraft, prepareDirectSale, submitReturnAndSale } from '../eBay退换货申请/售后联动'
+import { createAlignedDisputeData, disputeRecords } from '../eBay纠纷/模型'
 import { 共享订单, 仓库执行记录 } from '../订单处理/演示会话'
 import { 渠道会话 } from '../仓配管理/仓配会话'
-import { activeAfterSaleActor, afterSaleActors, afterSaleFacts, afterSaleRecords, approveReship, createAfterSale } from './会话'
+import { activeAfterSaleActor, afterSaleActors, afterSaleFacts, afterSaleRecords, approveReship, createAfterSale, type AfterSaleRecord } from './会话'
 import { initializeAfterSaleDemo } from './演示数据'
 import { refreshAfterSaleResult } from './来源与核查'
 import { resolveAfterSaleSource } from './来源关联'
@@ -19,7 +20,49 @@ beforeEach(() => { restore(); initializeAfterSaleDemo() })
 afterEach(restore)
 const reship = () => afterSaleRecords.value.find(record => record.kind === '重发')!
 
+function inquirySale(kind: '重发' | '全额退款') {
+  disputeRecords.value = createAlignedDisputeData()
+  const source = disputeRecords.value.find(row => row.id === 'DEMO-INR-101')!
+  const base = afterSaleRecords.value.find(row => row.kind === kind)!
+  const sale: AfterSaleRecord = { ...base, no: 'SH-INR-CHECK', requestId: 'inquiry-check', returnId: '', sourceKind: 'INR_REQUEST', sourceId: source.id,
+    shopId: source.shopId, shopName: source.shopName, orderNo: source.orderId, source: '本地办理', actualAmount: undefined, logs: [] }
+  afterSaleRecords.value.push(sale)
+  return { source, sale: afterSaleRecords.value[afterSaleRecords.value.length - 1]! }
+}
+
 describe('售后单统一来源与主动核查', () => {
+  it('未收到货重发的结果查询不推进同源转案件办理，也不更新该请求的读取时间', () => {
+    const { source, sale } = inquirySale('重发')
+    source.pending = { action: 'ESCALATE', draft: { reason: '请平台介入' }, operationId: 'unrelated-referral' }
+    const disputeSnapshot = JSON.stringify(disputeRecords.value)
+    const result = refreshAfterSaleResult(sale, afterSaleActors[1], now)
+    expect(result).toMatchObject({ status: 'success', message: expect.stringContaining('等待重发审核') })
+    expect(disputeRecords.value).toHaveLength(JSON.parse(disputeSnapshot).length)
+    expect(JSON.stringify(disputeRecords.value)).toBe(disputeSnapshot)
+    expect(sale.resultCheck).toMatchObject({ at: now, sourceSucceededAt: source.syncedAt, operator: afterSaleActors[1]!.name })
+  })
+
+  it('仅许可有权限的人员核查精确匹配的未收到货退款尝试并关联退款回执', () => {
+    const { source, sale } = inquirySale('全额退款')
+    const estimate = { value: '23.90', currency: 'GBP' }
+    sale.amount = estimate
+    sale.inquiryRefundAttempts = [{ id: 'own-refund-attempt', amount: estimate, outcome: 'PENDING' }]
+    const link = { no: sale.no, requestId: sale.requestId }
+    source.inquiry!.refundAfterSale = { ...link }
+    source.pending = { action: 'REFUND', draft: {}, operationId: 'other-refund-attempt', refundAfterSale: link }
+    expect(refreshAfterSaleResult(sale, afterSaleActors[1], now).status).toBe('unconfirmed')
+    expect(source.pending?.operationId).toBe('other-refund-attempt')
+    expect(sale.actualAmount).toBeUndefined()
+    source.pending.operationId = 'own-refund-attempt'
+    expect(refreshAfterSaleResult(sale, afterSaleActors[2], now).status).toBe('failed')
+    expect(source.pending?.operationId).toBe('own-refund-attempt')
+    expect(refreshAfterSaleResult(sale, afterSaleActors[1], now).status).toBe('success')
+    expect(source.pending).toBeNull()
+    expect(sale.actualAmount).toEqual(estimate)
+    expect(sale.inquiryRefundAttempts?.[0]).toMatchObject({ outcome: 'COMPLETED', refundId: 'DEMO-REF-101' })
+    expect(sale.resultCheck).toMatchObject({ at: now, sourceSucceededAt: now, operator: afterSaleActors[1]!.name })
+  })
+
   it('来源省略订单号仍保持唯一申请关联及平台状态，不以不同店铺同号兜底', () => {
     const record = reship(), source = resolveAfterSaleSource(record).row!
     source.orderNo = ''

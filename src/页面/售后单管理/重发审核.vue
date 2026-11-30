@@ -5,10 +5,14 @@ import { 手工店铺选项, 手工订单路由 } from '../手工订单/模型'
 import WarehouseFields from '../订单处理/仓库物流选择.vue'
 import { 查找所选仓库物流 } from '../订单处理/仓库物流选择模型'
 import { activeAfterSaleActor, approveReship, canApproveReship, canViewAfterSale, getReshipReviewDraft, type AfterSaleRecord } from './会话'
+import { afterSaleSourceKind } from './来源身份'
 
 const props = defineProps<{ record: AfterSaleRecord }>()
 const emit = defineEmits<{ close: [] }>()
 const draft = ref(getReshipReviewDraft(props.record))
+const goods = computed(() => afterSaleSourceKind(props.record) === 'INR_REQUEST' && draft.value.items.length
+  ? draft.value.items.map(item => ({ key: item.systemSku, name: item.systemSku, quantity: item.quantity }))
+  : props.record.items.map(item => ({ key: item.lineId, name: item.sku || item.title, quantity: item.quantity })))
 const contactKey = !draft.value.address.telephone && draft.value.address.mobilePhone ? 'mobilePhone' : 'telephone'
 const addressFields = [
   { key: 'fullName', label: '收件人', required: true, max: 100 },
@@ -55,7 +59,7 @@ function approve() {
   <ElDialog :model-value="true" title="审核重发" width="min(660px, 96vw)" top="6vh" append-to-body destroy-on-close
     :close-on-click-modal="false" @update:model-value="value => { if (!value) emit('close') }">
     <div class="review-body">
-      <div class="goods"><span>{{ record.no }}</span><strong v-for="item in record.items" :key="item.lineId">{{ item.sku || item.title }} × {{ item.quantity }}</strong></div>
+      <div class="goods"><span>{{ record.no }}</span><strong v-for="item in goods" :key="item.key">{{ item.name }} × {{ item.quantity }}</strong></div>
       <ElForm label-position="top" size="small" @submit.prevent>
         <section>
           <div class="section-heading"><h3>收件信息</h3><ElButton link type="primary" @click="editAddress = !editAddress">{{ editAddress ? '收起' : '修改收件信息' }}</ElButton></div>

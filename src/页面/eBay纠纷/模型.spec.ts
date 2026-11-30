@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { resetReturnSession, returnSession } from '../eBay退换货申请/数据'
 import { createDisputeData } from './数据'
+import { initializeDisputeFixture } from './客服关联样例'
 import {
   actionLabels, availableActions, dateText, disputeRecords, findRecord, isSellerOverdue, kindLabels, queueOf,
   recordKey, refreshRecord, submitAction, validateAction, type DisputeKind,
@@ -16,8 +17,8 @@ beforeEach(() => {
 afterEach(resetReturnSession)
 
 describe('按平台对象定位纠纷和处理期限', () => {
-  it('后台类型名、旧工单和已升级 Return 保留源身份', () => {
-    expect(Object.values(kindLabels)).toEqual(['Item not received', 'Case', 'Payment dispute'])
+  it('中文类型名、旧工单和已升级 Return 保留源身份', () => {
+    expect(Object.values(kindLabels)).toEqual(['未收到货请求', 'eBay 介入案件', '支付争议'])
     expect(findRecord('shop-us', 'EBAY_CASE', 'CASE-DEMO-001')?.shopName).toBe('演示店铺-US')
     expect(sample('DEMO-CASE-006', 'EBAY_CASE').links).toEqual([{ kind: 'RETURN', id: 'DEMO-RT-006', shopId: 'demo-outdoor-uk' }])
     expect(sample('DEMO-CASE-006', 'EBAY_CASE').amount.value).toBe('')
@@ -69,7 +70,8 @@ describe('逐笔资格、动作回执与原始业务事实', () => {
   })
   it('退款确认分开，待回查不能重复提交', () => {
     const row = sample('DEMO-INR-101', 'INR_REQUEST'), before = row.revision
-    expect(submitAction(row, 'REFUND', {}, before)).toBe('')
+    initializeDisputeFixture(row, 'order')
+    expect(submitAction(row, 'REFUND', { afterSaleReason: '未收到' }, before)).toBe('')
     expect(availableActions(row)).toEqual([])
     expect(row.inquiry?.refundStatus).toBe('待回查')
     expect(submitAction(row, 'REFUND', {}, before)).toContain('版本')

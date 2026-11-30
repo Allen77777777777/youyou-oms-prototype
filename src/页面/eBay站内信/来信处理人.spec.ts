@@ -47,6 +47,21 @@ describe('本地新来信与有效处理人', () => {
     applyManualHandlers(c, null, '客服01')
     expect(getConversationHandlerIds(c)).toEqual(['staff-03'])
   })
+  it('仅设置阶段时在新来信写入会话及日志，保留处理人', () => {
+    const threads: Conversation[] = [], c = collectNextMail(threads)!
+    expect(c.stage).toBeUndefined()
+    const editor = createEditor('assignment', 'new')
+    editor.draft.name = '美国店铺来信设置阶段'
+    editor.draft.enabled = true
+    editor.draft.conditions = [{ field: 'shop', operator: 'eq', values: ['shop-us'] }]
+    Object.assign(editor.draft.assignment, { setStage: true, stage: 'afterSale' })
+    expect(saveEditor(editor)).toBeUndefined()
+    expect(c.stage).toBeUndefined()
+    collectNextMail(threads)
+    expect(c.stage).toBe('afterSale')
+    expect(getConversationHandlerIds(c)).toEqual(['staff-01', 'staff-02'])
+    expect(c.operationLogs?.slice(-1)[0]?.content).toContain('设置阶段：未设置 → 售后')
+  })
   it('多规则冲突不强行指派，未知条件不按否定放行，提交来源仍为买家及所属店铺', () => {
     configure(true)
     configure(true, '同店规则')

@@ -201,7 +201,7 @@ describe('站内信工作台', () => {
     expect(rows[1]!.attributes('aria-label')).toContain(unknown.buyerId)
   })
 
-  it('会话操作日志可查真实指派及优先级变更，同值保存及普通阅读查询不写日志', async () => {
+  it('会话操作日志可查真实指派及阶段变更，同值保存及普通阅读查询不写日志', async () => {
     const c = conversation('conv-01')
     await openBuyer(c.buyerId)
     await button('查询').trigger('click')
@@ -212,16 +212,16 @@ describe('站内信工作台', () => {
     await currentAction('指派客服')
     await selectValue('指派客服选择', '客服02')
     await button('确定指派').trigger('click')
-    const value = c.priority === 'urgent' ? 'low' : 'urgent'
-    await wrapper.get('select[aria-label="当前会话优先级"]').setValue(value)
-    await wrapper.get('select[aria-label="当前会话优先级"]').setValue(value)
+    const value = 'inSale'
+    await wrapper.get('select[aria-label="当前会话阶段"]').setValue(value)
+    await wrapper.get('select[aria-label="当前会话阶段"]').setValue(value)
     expect(c.operationLogs).toHaveLength(2)
     expect(c.operationLogs?.map(log => log.operator)).toEqual(['客服01', '客服01'])
     await currentAction('操作日志')
     const logs = wrapper.get('[data-title="操作日志"]')
     expect(logs.text()).toContain('指派客服')
     expect(logs.text()).toContain('客服02')
-    expect(logs.text()).toContain('设置优先级')
+    expect(logs.text()).toContain('设置阶段')
     expect(logs.text()).toContain('已完成')
     expect(conversation('conv-02').operationLogs ?? []).toHaveLength(0)
   })
@@ -270,7 +270,7 @@ describe('站内信工作台', () => {
     vi.useFakeTimers()
     const confirm = confirmPrompts(), c = conversation('conv-01'), count = c.messages.length
     const actions = wrapper.get('.mail-batch').findAll('button').map(b => b.text().trim())
-    expect(actions.slice(-3)).toEqual(['标签', '优先级', '更多'])
+    expect(actions.slice(-3)).toEqual(['标签', '阶段', '更多'])
     await setRich('回复正文', '  What you see is what is sent.\nSecond line.  ')
     const submit = button('发送')
     await submit.trigger('click')
@@ -873,21 +873,21 @@ describe('站内信工作台', () => {
     expect(current.assignee).toBe('客服01')
     expect(current.lastHandledBy).toBe('客服02')
   })
-  it('业务标签、优先级与星标分别修改，不改发送和处理状态', async () => {
+  it('业务标签、阶段与星标分别修改，不改发送和处理状态', async () => {
     const current = conversation('conv-01'), messageCount = current.messages.length
-    await wrapper.get('select[aria-label="当前会话优先级"]').setValue('urgent')
+    await wrapper.get('select[aria-label="当前会话阶段"]').setValue('inSale')
     await wrapper.get('button.mail-tag-editor').trigger('click')
     await checkBusinessTag('商品适配', false); await checkBusinessTag('退货退款', false); await checkBusinessTag('评价沟通', false)
     await checkBusinessTag('物流查询'); await checkBusinessTag('纠纷风险')
     await button('保存标签').trigger('click')
-    expect(current.priority).toBe('urgent')
+    expect(current.stage).toBe('inSale')
     expect(current.tags).toEqual(['logistics', 'dispute'])
     expect(wrapper.get('button.mail-tag-editor').text()).toContain('物流查询')
     expect(wrapper.get('button.mail-tag-editor').text()).toContain('纠纷风险')
     expect(wrapper.get('button.mail-tag-editor').attributes('title')).toBe('物流查询 / 纠纷风险')
     await wrapper.get('[aria-label="取消当前星标"]').trigger('click')
     expect(current.flagged).toBe(false)
-    expect(current.priority).toBe('urgent')
+    expect(current.stage).toBe('inSale')
     expect(current.status).toBe('pending')
     expect(current.messages).toHaveLength(messageCount)
   })
@@ -1133,14 +1133,19 @@ describe('站内信工作台', () => {
     expect(conversation('conv-01').status).toBe('ignored')
     expect(session.activeId).toBe('conv-01')
   })
-  it('排序回到首页并清除旧页勾选，之后的指派、标签和优先级不修改隐藏会话', async () => {
+  it('应用阶段筛选回到首页并清除旧页勾选，之后的指派、标签和阶段不修改隐藏会话', async () => {
     const hidden = conversation('conv-28')
-    hidden.priority = 'low'
-    const original = { assignee: hidden.assignee, priority: hidden.priority, tags: [...(hidden.tags ?? [])] }
+    hidden.stage = 'preSale'
+    const original = { assignee: hidden.assignee, stage: hidden.stage, tags: [...(hidden.tags ?? [])] }
     await wrapper.get('button[aria-label="下一页"]').trigger('click')
     await checkBuyer(hidden.buyerId)
     expect(wrapper.get('.mail-selected-count').text()).toBe('1')
-    await wrapper.get('select[aria-label="会话排序"]').setValue('priority')
+    const stageFilter = wrapper.findAllComponents(MultiFilter).find(filter => filter.props('placeholder') === '全部阶段')!
+    stageFilter.vm.$emit('update:modelValue', ['afterSale'])
+    await nextTick()
+    expect(wrapper.get('.mail-selected-count').text()).toBe('1')
+    await button('查询').trigger('click')
+    expect(wrapper.findAll('.mail-row-stage').map(item => item.text()).every(text => text === '售后')).toBe(true)
     expect((wrapper.get('input[aria-label="跳转页码"]').element as HTMLInputElement).value).toBe('1')
     expect(wrapper.find(`.mail-row-content[role="button"][aria-label$=" ${hidden.buyerId}"]`).exists()).toBe(false)
     expect(wrapper.find('.mail-selected-count').exists()).toBe(false)
@@ -1154,25 +1159,28 @@ describe('站内信工作台', () => {
     await checkBusinessTag('商品适配', false); await checkBusinessTag('退货退款', false); await checkBusinessTag('评价沟通', false)
     await checkBusinessTag('物流查询'); await button('保存标签').trigger('click')
     expect(conversation('conv-01').tags).toEqual(['logistics'])
-    const priorities = wrapper.findAllComponents(ElDropdown).find(d => d.findAll('button').some(b => b.text().trim() === '优先级'))!
-    priorities.vm.$emit('command', 'urgent'); await nextTick()
-    expect(conversation('conv-01').priority).toBe('urgent')
-    expect({ assignee: hidden.assignee, priority: hidden.priority, tags: hidden.tags }).toEqual(original)
+    const stageDropdown = wrapper.findAllComponents(ElDropdown).find(d => d.findAll('button').some(b => b.text().trim() === '阶段'))!
+    stageDropdown.vm.$emit('command', 'inSale'); await nextTick()
+    expect(conversation('conv-01').stage).toBe('inSale')
+    expect({ assignee: hidden.assignee, stage: hidden.stage, tags: hidden.tags }).toEqual(original)
   })
-  it('列表内容变化剔除离开本页的勾选，批优先级更新使用操作前本页快照', async () => {
+  it('列表内容变化剔除离开本页的勾选，批量设置阶段使用操作前本页快照', async () => {
     await checkBuyer('buyer_demo_01')
     conversation('conv-01').updatedAt = '2020-01-01T00:00:00+08:00'
     conversation('conv-01').messages.filter(m => m.kind === 'incoming').forEach(m => { m.at = '2020-01-01T00:00:00+08:00' })
     await nextTick()
     expect(rowsForBuyer('buyer_demo_01')).toHaveLength(0)
     expect(wrapper.find('.mail-selected-count').exists()).toBe(false)
-    await wrapper.get('select[aria-label="会话排序"]').setValue('priority')
+    const stageFilter = wrapper.findAllComponents(MultiFilter).find(filter => filter.props('placeholder') === '全部阶段')!
+    conversation('conv-08').stage = 'inSale'
+    stageFilter.vm.$emit('update:modelValue', ['inSale'])
+    await button('查询').trigger('click')
     await checkBuyer('buyer_demo_02'); await checkBuyer('buyer_demo_08')
-    const priorities = wrapper.findAllComponents(ElDropdown).find(d => d.findAll('button').some(b => b.text().trim() === '优先级'))!
-    priorities.vm.$emit('command', 'low'); await nextTick()
-    expect(conversation('conv-02').priority).toBe('low')
-    expect(conversation('conv-08').priority).toBe('low')
-    expect(conversation('conv-01').priority).toBe('normal')
+    const stageDropdown = wrapper.findAllComponents(ElDropdown).find(d => d.findAll('button').some(b => b.text().trim() === '阶段'))!
+    stageDropdown.vm.$emit('command', 'preSale'); await nextTick()
+    expect(conversation('conv-02').stage).toBe('preSale')
+    expect(conversation('conv-08').stage).toBe('preSale')
+    expect(conversation('conv-01').stage).toBe('afterSale')
   })
   it('批量回复选择模板需确认替换；取消保留原文，确认后才替换且不发送', async () => {
     const confirm = confirmPrompts().mockRejectedValueOnce('cancel')

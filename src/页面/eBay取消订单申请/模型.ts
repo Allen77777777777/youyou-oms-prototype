@@ -21,12 +21,14 @@ export interface CancelActivity {
 }
 export interface CancelNote { at?: string; text: string; author?: string }
 export interface CancelOperationLog extends Partial<CustomerServiceLog> { at: string; text: string; submissionId?: string; submittedBy?: string }
+export interface SellerCancellationSource { conversationId: string; messageId: string }
 export interface CancelRecord {
   /** 明确办结时保存的人员。旧历史若无快照，保留未知。 */
   closedHandlerIds?: string[]
   cancelId: string; shopId: string; shop: string; site: string; marketplaceId: string
   orderId: string; buyer: string; requestor: 'BUYER' | 'SELLER'
   mailRecipient?: ApplicationMailRecipient
+  sellerCancellationSource?: SellerCancellationSource
   products: { title: string; sku: string; quantity: number }[]
   /** reason仅兼容既有会话；页面统一按来源reasonCode实时翻译。 */
   reason: string; reasonCode: string; createdAt: string; dueAt?: string; lastSyncedAt: string
@@ -44,7 +46,7 @@ export interface CancelRecord {
 export function cancellationOperationEntries(row: CancelRecord): CustomerServiceLog[] {
   return row.logs.map(log => ({ ...log, action: log.action || '历史记录', content: log.content ?? log.text }))
 }
-function recordCancellationOperation(row: CancelRecord, operator: string, action: string, content: string, result: string, now: string, related = false, deduplicate = false) {
+export function recordCancellationOperation(row: CancelRecord, operator: string, action: string, content: string, result: string, now: string, related = false, deduplicate = false) {
   const submission = related ? row.lastSubmission : undefined
   const fullContent = content + (related ? `；原提交人：${submission?.operator || '未记录'}` : '')
   if (deduplicate && row.logs.some(log => log.submissionId === submission?.id && log.action === action && log.content === fullContent && log.result === result)) return
@@ -66,6 +68,7 @@ export const refundStatusNames: Record<string, string> = {
   FAILED: '退款失败', SKIPPED: '未执行退款', UNKNOWN: '退款状态未知',
 }
 export const partyNames: Record<string, string> = { BUYER: '买家', SELLER: '卖家', UNKNOWN: '未明确' }
+export const cancellationRequesterLabel = (requestor: CancelRecord['requestor']): string => requestor === 'BUYER' ? '买家发起' : '卖家发起'
 export const activityNames: Record<string, string> = {
   BUYER_CONFIRM_REFUND: '买家确认收到退款',
   BUYER_CREATE_CANCEL: '买家发起取消', SELLER_CREATE_CANCEL: '卖家发起取消',
@@ -89,7 +92,7 @@ export interface CancelFilters { handlers: string[]; shops: string[]; states: st
 export const createFilters = (): CancelFilters => ({ handlers: [], shops: [], states: [], requestor: '', query: '', field: 'cancelId', mode: 'contains', dates: null })
 export function createCancellations(): CancelRecord[] {
   const products = [ ['竹制厨房收纳架', 'HOME-DEMO-01'], ['轻量户外折叠椅', 'OUTDOOR-DEMO-02'], ['宠物慢食碗', 'PET-DEMO-03'], ['汽车后备箱收纳箱', 'AUTO-DEMO-04'], ['桌面阅读灯', 'LIGHT-DEMO-05'], ['瑜伽拉伸带', 'SPORT-DEMO-06'] ]
-  return Array.from({ length: 16 }, (_, i) => {
+  const records = Array.from({ length: 16 }, (_, i) => {
     const p = products[i % products.length]!, code = String(i + 1).padStart(4, '0')
     const r: CancelRecord = {
       cancelId: `CXL-DEMO-${code}`, shopId: shopIds[i % 3]!, shop: shops[i % 3]!,
@@ -160,6 +163,21 @@ export function createCancellations(): CancelRecord[] {
     if (i !== 13) r.mailRecipient = demoMailRecipient(r.shopId, r.buyer)
     return r
   })
+  // 站内信取消场景专用。响应期限以本次演示时间为基准，避免历史样例到期影响演示。
+  const createdAt = new Date(Date.now() - 2 * 60 * 60_000).toISOString()
+  records.push({
+    cancelId: 'DEMO-CXL-MAIL-001', shopId: 'shop-us', shop: '演示店铺-US', site: '美国', marketplaceId: 'EBAY_US',
+    orderId: 'DEMO-MAIL-CXL-001', buyer: 'buyer_demo_43', requestor: 'BUYER',
+    mailRecipient: demoMailRecipient('shop-us', 'buyer_demo_43'),
+    products: [{ title: '刹车片套装', sku: 'DEMO-BP-01', quantity: 1 }],
+    reason: cancelReasonLabel('ORDER_MISTAKE'), reasonCode: 'ORDER_MISTAKE', createdAt,
+    dueAt: new Date(Date.parse(createdAt) + 3 * 24 * 60 * 60_000).toISOString(), lastSyncedAt: createdAt,
+    cancelState: 'APPROVAL_PENDING', cancelStatus: 'CANCEL_REQUESTED', currency: 'USD', amount: 39.99,
+    activityHistories: [{ activityParty: 'BUYER', activityType: 'BUYER_CREATE_CANCEL', actionDate: createdAt, stateFrom: 'INITIAL', stateTo: 'APPROVAL_PENDING' }],
+    omsStatus: '待审核', warehouse: '', shipped: 0, activeWarehouse: false, outbounds: [],
+    platformOrderStatus: 'NOT_STARTED', eligibility: true, submission: 'none', submissionNote: '', notes: [], logs: [],
+  })
+  return records
 }
 export function blockedReason(r: CancelRecord, action: CancelAction, now = new Date().toISOString()): string {
   if (r.submission === 'unknown') return '上次操作结果尚未确认，请先刷新数据。'

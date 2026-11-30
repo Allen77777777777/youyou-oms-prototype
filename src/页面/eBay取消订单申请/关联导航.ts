@@ -3,6 +3,12 @@ import type { 仓配单据 } from '../仓配管理/仓配模型'
 import { 取得出库详情 } from '../仓配管理/三方仓出库模型'
 import type { CancelOutboundContext, CancelRecord } from './模型'
 
+export const cancellationListPath = '/oms/ebay-service/cancellations'
+
+export function cancellationDetailLocation({ shopId, cancelId }: Pick<CancelRecord, 'shopId' | 'cancelId'>) {
+  return { path: cancellationListPath, query: { shopId, cancelId } }
+}
+
 /** 编号只用于展示；按明确系统身份定位后，再校验来源平台、店铺、订单和买家。 */
 export function resolveCancellationOrder(source: CancelRecord, orders: readonly 全渠道订单[]): 全渠道订单 | undefined {
   if (![source.systemOrderNo, source.shopId, source.orderId, source.buyer].every(value => value?.trim())) return undefined

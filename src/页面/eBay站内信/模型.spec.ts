@@ -149,14 +149,14 @@ describe('回复草稿与时间', () => {
     const first = createConversations(), second = createConversations()
     first[0]!.messages[0]!.body = 'changed'
     expect(second[0]!.messages[0]!.body).not.toBe('changed')
-    expect(first.filter(item => item.source === 'buyer')).toHaveLength(31)
+    expect(first.filter(item => item.source === 'buyer')).toHaveLength(35)
     expect(first.filter(item => item.source === 'ebay')).toHaveLength(12)
     expect(first.filter(item => item.source === 'ebay').every(item => !item.canReply && item.relatedOrderIds.length === 0)).toBe(true)
   })
   it('分页样例各有独立虚构身份，新增售前会话不复制其他买家的订单关系', () => {
     const conversations = createConversations(), buyers = conversations.filter(item => item.source === 'buyer')
     expect(new Set(conversations.map(item => item.id)).size).toBe(conversations.length)
-    expect(new Set(buyers.map(item => `${item.shopId}:${item.buyerId}`)).size).toBe(30)
+    expect(new Set(buyers.map(item => `${item.shopId}:${item.buyerId}`)).size).toBe(34)
     expect(buyers.filter(item => item.buyerId === 'buyer_demo_01').map(item => item.id)).toEqual(['conv-01', 'conv-message-orders'])
     const presales = buyers.filter(item => /^conv-(09|1\d|2[0-8])$/.test(item.id))
     expect(presales).toHaveLength(20)

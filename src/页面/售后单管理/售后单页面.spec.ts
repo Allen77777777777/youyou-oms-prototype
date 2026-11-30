@@ -12,6 +12,7 @@ import { 路由仓库键 } from '../订单处理/仓库物流选择模型'
 import WarehouseFields from '../订单处理/仓库物流选择.vue'
 import { returnSession } from '../eBay退换货申请/数据'
 import { stateNames } from '../eBay退换货申请/模型'
+import { disputeRecords } from '../eBay纠纷/模型'
 import MultiFilter from '@/组件/筛选/多选筛选.vue'
 import FieldSearch from '@/组件/筛选/字段搜索.vue'
 import { currentHandlerId } from '@/组件/客服处理人/处理人'
@@ -41,6 +42,7 @@ beforeEach(async () => {
   router = createRouter({ history: createMemoryHistory(), routes: [
     { path, component: Page },
     { path: '/oms/ebay-service/returns/:shopId/:returnId', name: 'oms-ebay-return-detail', component: target },
+    { path: '/oms/ebay-service/disputes/:shopId/:kind/:recordId', name: 'oms-ebay-dispute-detail', component: target },
     { path: '/oms/self-fulfillment/processing', name: 'oms-order-processing', component: target },
     { path: '/oms/orders/all/:systemOrderNo', name: 'oms-all-order-detail', component: target },
   ] })
@@ -58,6 +60,42 @@ afterEach(() => {
 })
 
 describe('售后单管理联动', () => {
+  it('按来源类型和店铺隔离同号记录，未收到货售后单可回到原请求', async () => {
+    const dispute = disputeRecords.value.find(row => row.kind === 'INR_REQUEST' && row.id === 'DEMO-INR-101')!
+    const sample = recordOf('全额退款')
+    const inquirySale: AfterSaleRecord = { ...sample, no: 'SH-INR-UI', requestId: 'INR-UI-REQUEST', shopId: dispute.shopId, shopName: dispute.shopName, returnId: '', sourceKind: 'INR_REQUEST', sourceId: dispute.id, orderNo: dispute.orderId,
+      amount: { value: '23.90', currency: 'GBP' }, actualAmount: undefined, executionResult: '退款结果待核查', inquiryRefundAttempts: [
+        { id: 'first-attempt', amount: { value: '23.90', currency: 'GBP' }, outcome: 'FAILED', error: '退款资格暂未取得', conflictingRefundIds: ['INR-CONFLICT-REFUND'] },
+        { id: 'second-attempt', amount: { value: '24.10', currency: 'GBP' }, outcome: 'UNKNOWN' },
+      ] }
+    const sameIdReturn: AfterSaleRecord = { ...sample, no: 'SH-RETURN-UI', requestId: 'RETURN-UI-REQUEST', shopId: dispute.shopId, shopName: dispute.shopName, returnId: dispute.id }
+    afterSaleRecords.value.push(inquirySale, sameIdReturn)
+    await settle()
+
+    const inquiryRow = wrapper.findAll('.table-area .el-table__row').find(row => row.text().includes(inquirySale.no))!
+    expect(inquiryRow.text()).toContain('eBay未收到货请求')
+    expect(inquiryRow.text()).toContain(dispute.statusText)
+    expect(inquiryRow.text()).toContain('最近一次预计退款 24.10 GBP')
+    expect(inquiryRow.text()).toContain('原退款回执与已记录结果冲突，待核查')
+    await inquiryRow.get('button[aria-label="查看 ' + dispute.id + ' 的全部处理记录"]').trigger('click')
+    expect(wrapper.findAll('.table-area .el-table__row')).toHaveLength(1)
+    expect(wrapper.get('.table-area .el-table__row').text()).toContain(inquirySale.no)
+
+    await show(inquirySale.no)
+    const detail = wrapper.get('.after-detail')
+    expect(detail.find('[aria-label="来源申请的退回物流"]').exists()).toBe(false)
+    expect(detail.text()).toContain('首次预计退款')
+    const attempts = detail.get('[aria-label="退款执行尝试"]')
+    expect(attempts.text()).toContain('23.90 GBP')
+    expect(attempts.text()).toContain('24.10 GBP')
+    expect(attempts.text()).toContain('退款资格暂未取得')
+    expect(attempts.text()).toContain('回执冲突，待核查')
+    await detail.findAll('button').find(node => node.text() === dispute.id)!.trigger('click')
+    await settle()
+    expect(router.currentRoute.value.name).toBe('oms-ebay-dispute-detail')
+    expect(router.currentRoute.value.params).toEqual({ shopId: dispute.shopId, kind: 'INR_REQUEST', recordId: dispute.id })
+  })
+
   it('在待审核队列单选并直接审核，通过后移出队列，平台售后状态仍等于来源申请状态', async () => {
     const record = recordOf('重发')
     expect(wrapper.get('.table-area').text()).toContain('平台售后状态')

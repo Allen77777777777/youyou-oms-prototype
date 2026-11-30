@@ -1,6 +1,9 @@
 import { reactive } from 'vue'
 import { recordKey, type ActionCode, type ActionDraft, type DisputeRecord, type InquiryTracking } from './模型'
 import { fileRequests, isPaymentDecision } from './支付争议证据'
+import { activeAfterSaleActor } from '../售后单管理/权限'
+import type { AfterSaleInput } from '../售后单管理/会话'
+import { inquiryAfterSaleScope } from './售后联动'
 
 interface HandlingDraft {
   revision: number
@@ -10,12 +13,15 @@ interface HandlingDraft {
   parcels: InquiryTracking[]
   attachments: File[]
   prepared: ActionDraft | null
+  preparedRefundSale?: Pick<AfterSaleInput, 'items' | 'systemOrderNo' | 'note'> & { originalSaleNo?: string }
 }
 interface HandlingView {
   active: ActionCode | null
   drafts: Partial<Record<ActionCode, HandlingDraft>>
   feedback: string
   followContest: boolean
+  reshipOpen?: boolean
+  reshipDraft?: { requestId: string; operatorId: string; scope: string; reason: string; note: string; quantities: Record<string, number | undefined> }
 }
 const views = new Map<string, HandlingView>()
 export function handlingBasis(row: DisputeRecord, action: ActionCode) {
@@ -23,6 +29,8 @@ export function handlingBasis(row: DisputeRecord, action: ActionCode) {
   return {
     amount: amount?.value && amount.currency ? amount.currency + ' ' + amount.value : '待核实',
     refundBreakdown: action === 'REFUND' ? JSON.stringify(row.inquiry?.refundEstimateBreakdown ?? null) : '',
+    refundScope: action === 'REFUND' ? inquiryAfterSaleScope(row) : '',
+    refundOperatorId: action === 'REFUND' ? activeAfterSaleActor.value.id : '',
     decisionId: action === 'APPEAL' ? row.caseInfo?.latestDecisionId || '' : '',
     decision: action === 'APPEAL' ? row.caseInfo?.decision || '' : '',
   }

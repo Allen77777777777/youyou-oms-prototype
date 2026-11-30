@@ -1,7 +1,7 @@
 import { draftKey, getPersonalMailStar } from './会话'
 import { 命中字段搜索 } from '@/组件/筛选/筛选工具'
 import { richHtmlToText, sanitizeRichHtml } from '../消息模板管理/富文本'
-import type { Conversation, MailFilters, MailMessage, MailPriority, ReplyDraft, RelatedOrder } from './类型'
+import type { Conversation, MailFilters, MailMessage, MailStage, ReplyDraft, RelatedOrder } from './类型'
 import { getMessageOrders } from './消息订单'
 import { canOperateMail, canViewMail } from './权限与协作'
 export { mailTagDefinitions as mailTags, mailTagDefinitions as tagOptions, tagStyle } from './设置模型'
@@ -17,12 +17,11 @@ export const mailboxFolders = [
   { id: 'ignored', label: '已忽略' },
 ] as const
 
-export const priorityOptions: Array<{ value: MailPriority; label: string }> = [
-  { value: 'urgent', label: '紧急' }, { value: 'high', label: '高' },
-  { value: 'normal', label: '普通' }, { value: 'low', label: '低' },
+export const mailStageOptions: Array<{ value: MailStage; label: string }> = [
+  { value: 'preSale', label: '售前' },
+  { value: 'inSale', label: '售中' },
+  { value: 'afterSale', label: '售后' },
 ]
-/** 新会话默认普通；本轮没有自动客服规则引擎。 */
-export const defaultMailPriority: MailPriority = 'normal'
 
 /** 买家按人工处理状态计待处理，平台通知按阅读状态；均不改变收发记录。 */
 export function isPendingConversation(conversation: Conversation): boolean {

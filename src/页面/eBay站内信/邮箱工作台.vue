@@ -2,7 +2,7 @@
 import BuyerLink from '@/组件/买家/买家链接.vue'
 import { useBuyerPageActive } from '@/组件/买家/页面活跃'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { routeLocationKey } from 'vue-router'
+import { routeLocationKey, routerKey } from 'vue-router'
 import { ArrowLeft, ArrowRight, Document, Link, Lock, Message, MoreFilled, Star, StarFilled, User, FolderOpened, Promotion, EditPen, Warning, Hide, Bell, CollectionTag, Setting } from '@element-plus/icons-vue'
 import { ElButton, ElCheckbox, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTag, ElTooltip, ElPagination } from 'element-plus'
 import FieldSearch from '@/组件/筛选/字段搜索.vue'
@@ -15,9 +15,14 @@ import ReplyEditor from './回复编辑器.vue'
 import PanelToggle from './面板切换.vue'
 import MailSettings from './站内信设置.vue'
 import MailVerificationDialog from './发送核查弹窗.vue'
+import SellerCancellationReview from './取消订单核对弹窗.vue'
 import { registerMailAttempt, restartMailAttempt, ensureMailVerification, getMailBlockingReason, hasMailVerification } from './发送核查'
 import { canViewMail, canOperateMail, mailOperationReason, canAdminMailTags, type MailAction } from './权限与协作'
 import { getMessageOrderContext, getMessageOrders, getLastBusinessMessage } from './消息订单'
+import { sellerCancellationBlockedReason } from './卖家取消资格'
+import { createSellerCancellation, probeSellerCancellation } from '../eBay取消订单申请/会话'
+import { cancellationDetailLocation } from '../eBay取消订单申请/关联导航'
+import type { CancelRecord } from '../eBay取消订单申请/模型'
 import TicketSourceActions from '@/页面/工单管理/来源工单操作.vue'
 import CustomerServiceLogList from '@/组件/客服日志/日志列表.vue'
 import { changeMailProperty, recordMailOperation } from './操作日志'
@@ -27,9 +32,9 @@ import { mailSession as session, draftKey, businessMessages, findBusinessMessage
 import { templateSession, renderReplyTemplate, type TemplateContext } from '../消息模板管理/模型'
 import { richHtmlToSendText, sanitizeRichHtml } from '../消息模板管理/富文本'
 import { filterConversations, formatMailTime, getContextCount, getPreview, getRelatedOrders, validateDraft, MAX_REPLY_BODY_LENGTH } from './模型'
-import { mailboxFolders, mailboxEntries, matchesEntryTextSearch, getMessageBodyText, isEntryUnread, setConversationUnread, isEntryPending, priorityOptions, tagOptions, type MailboxEntry } from './邮箱模型'
+import { mailboxFolders, mailboxEntries, matchesEntryTextSearch, getMessageBodyText, isEntryUnread, setConversationUnread, isEntryPending, mailStageOptions, tagOptions, type MailboxEntry } from './邮箱模型'
 import { mailAnnotation as annotation } from './站内信标注'
-import type { ContextTab, Conversation, MailFilters, MailMessage, MessageAttachment, ReplyDraft, WorkStatus } from './类型'
+import type { ContextTab, Conversation, MailFilters, MailMessage, MessageAttachment, RelatedOrder, ReplyDraft, WorkStatus } from './类型'
 import './站内信样式.css'
 import './邮箱工作台样式.css'
 
@@ -42,6 +47,7 @@ const logOpen = ref(false)
 const logConversation = computed(() => session.conversations.find(item => item.id === logConversationId.value && canViewMail(item)))
 function openOperationLogs(c: Conversation) { logConversationId.value = c.id; logOpen.value = true }
 const route = inject(routeLocationKey, undefined)
+const router = inject(routerKey, undefined)
 const sourceError = ref('')
 const settingsOpen = ref(false)
 const replyTemplates = computed(() => templateSession.templates.filter(t => t.enabled && t.kind === 'message'))
@@ -70,12 +76,16 @@ const shops = computed(() => [...new Map(session.conversations.filter(c => canVi
 const assignees = computed(() => handlerOptions.map(item => ({ value: item.value, label: item.value === currentHandlerId.value ? `${item.label}（我）` : item.label })).concat([{ value: '', label: '未分配' }]))
 const queue = ref('all'), page = ref(1), selected = ref<string[]>([]), filterError = ref('')
 const processingFilter = ref<'all' | 'pending' | 'processed'>('all')
-const priorities = ref<string[]>([]), appliedPriorities = ref<string[]>([]), tagsFilter = ref<string[]>([]), appliedTags = ref<string[]>([]), sorting = ref('recent')
+const stages = ref<string[]>([]), appliedStages = ref<string[]>([]), tagsFilter = ref<string[]>([]), appliedTags = ref<string[]>([])
 const activeEntryId = ref(''), targetMessageId = ref('')
 const showReadQueues = computed(() => !['outbox', 'automated', 'failed'].includes(session.folder))
 const showProcessingFilters = computed(() => !['ebay', 'ignored'].includes(session.folder))
 const isNoticeScope = computed(() => session.folder === 'ebay')
-const baseResults = computed(() => (['buyer', 'ebay'] as const).flatMap(source => filterConversations(session.conversations.filter(c => canViewMail(c)), source, 'all', applied, session.orders)).filter(c => (!appliedPriorities.value.length || appliedPriorities.value.includes(c.priority ?? 'normal')) && (!appliedTags.value.length || c.tags?.some(t => appliedTags.value.includes(t)))))
+function matchesAppliedClassification(c: Conversation) {
+  return (!appliedStages.value.length || (c.stage !== undefined && appliedStages.value.includes(c.stage)))
+    && (!appliedTags.value.length || c.tags?.some(tag => appliedTags.value.includes(tag)))
+}
+const baseResults = computed(() => (['buyer', 'ebay'] as const).flatMap(source => filterConversations(session.conversations.filter(c => canViewMail(c)), source, 'all', applied, session.orders)).filter(matchesAppliedClassification))
 function entriesForFolder(folder: string) {
   return mailboxEntries(baseResults.value, folder, session.drafts).filter(entry => matchesEntryTextSearch(entry, applied, session.orders))
 }
@@ -83,9 +93,7 @@ const results = computed(() => {
   const rows = entriesForFolder(session.folder)
     .filter(entry => !showReadQueues.value || queue.value === 'all' || (queue.value === 'unread' ? isEntryUnread(entry) : !isEntryUnread(entry)))
     .filter(entry => !showProcessingFilters.value || processingFilter.value === 'all' || (entry.conversation.source === 'buyer' && entry.conversation.status === processingFilter.value))
-  const rank: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 }
-  return rows.sort((a, b) => (sorting.value === 'priority' ? (rank[a.conversation.priority ?? 'normal'] ?? 2) - (rank[b.conversation.priority ?? 'normal'] ?? 2) : 0)
-    || (解析来源时刻(b.message?.at ?? b.conversation.updatedAt) ?? -Infinity) - (解析来源时刻(a.message?.at ?? a.conversation.updatedAt) ?? -Infinity) || a.id.localeCompare(b.id))
+  return rows.sort((a, b) => (解析来源时刻(b.message?.at ?? b.conversation.updatedAt) ?? -Infinity) - (解析来源时刻(a.message?.at ?? a.conversation.updatedAt) ?? -Infinity) || a.id.localeCompare(b.id))
 })
 const pageRows = computed(() => results.value.slice((page.value - 1) * session.pageSize, page.value * session.pageSize))
 const selectedEntries = computed(() => pageRows.value.filter(entry => selected.value.includes(entry.id)))
@@ -140,6 +148,120 @@ function templateContextFor(c: Conversation, allowSelected = false, sourceMessag
 }
 const templateContext = computed(() => current.value ? templateContextFor(current.value, true) : {})
 const associationLabel = computed(() => related.value.length > 1 ? '当前消息关联多笔订单，请选择' : messageContext.value.state === 'pending' ? '当前消息订单待确认' : messageContext.value.state === 'confirmed' ? '关联资料待核实' : '未关联订单')
+const sellerCancellationTarget = ref<{
+  key: string
+  order: RelatedOrder
+  buyer: string
+  payment: NonNullable<RelatedOrder['sellerCancellation']>['payment'] | undefined
+}>()
+const sellerCancellationError = ref('')
+const sellerCancellationScopeChanged = '来源来信、关联订单或处理权限已变化，请返回核对后重新操作。'
+const sellerCancellationPaymentChanged = '订单付款状态已变化，请返回后重新核对。'
+
+function getSellerCancellationTarget() {
+  const conversation = current.value
+  const messageId = currentEntry.value?.message?.id
+  const permissionReason = mailOperationReason(conversation, 'process')
+  if (permissionReason) return { ok: false as const, error: permissionReason }
+  const source = conversation && messageId ? findBusinessMessage(conversation.shopId, conversation.id, messageId) : undefined
+  if (!conversation || !source || conversation.source !== 'buyer' || source.message.kind !== 'incoming' || source.message.notice || notesOnly.value || session.folder === 'drafts') {
+    return { ok: false as const, error: '请选择买家要求取消订单的原始来信。' }
+  }
+  const linkedOrder = order.value
+  if (!linkedOrder || messageContext.value.state !== 'confirmed') {
+    return { ok: false as const, error: related.value.length > 1 ? '当前来信关联多笔订单，请先选择要取消的订单。' : '当前来信对应的订单尚未确认，请先核实关联。' }
+  }
+  if (!linkedOrder.orderNo.trim() || !conversation.buyerId.trim()
+    || session.orders.filter(item => item.shopId === conversation.shopId && item.orderNo === linkedOrder.orderNo).length !== 1) {
+    return { ok: false as const, error: '无法唯一确认当前来信对应的店铺订单。' }
+  }
+  return {
+    ok: true as const, conversation, message: source.message, order: linkedOrder,
+    key: JSON.stringify([currentHandlerId.value, conversation.shopId, conversation.id, source.message.id, linkedOrder.id, linkedOrder.orderNo, conversation.buyerId]),
+  }
+}
+
+const sellerCancellationReviewContext = computed(() => {
+  const pending = sellerCancellationTarget.value
+  if (!pending) return undefined
+  const target = getSellerCancellationTarget()
+  if (!target.ok || target.key !== pending.key) return undefined
+  return target
+})
+const sellerCancellationReviewOrder = computed(() => {
+  const pending = sellerCancellationTarget.value
+  return sellerCancellationReviewContext.value?.order ?? (pending && canViewMail(pending.order) ? pending.order : undefined)
+})
+const sellerCancellationReviewBlock = computed(() => {
+  const pending = sellerCancellationTarget.value
+  if (!pending) return ''
+  const target = sellerCancellationReviewContext.value
+  if (!target) return sellerCancellationScopeChanged
+  if (sellerCancellationError.value) return sellerCancellationError.value
+  const probe = probeSellerCancellation({ shopId: target.conversation.shopId, orderId: target.order.orderNo, buyer: target.conversation.buyerId })
+  if (probe.kind === 'blocked') return probe.message
+  const blocked = sellerCancellationBlockedReason(target.order)
+  if (blocked) return blocked
+  return target.order.sellerCancellation?.payment === pending.payment ? '' : sellerCancellationPaymentChanged
+})
+
+function viewCancellationRecord(record: CancelRecord) {
+  if (router) void router.push(cancellationDetailLocation(record))
+}
+
+function viewExistingCancellation(record: CancelRecord) {
+  ElMessage.info(`当前订单已有取消记录 ${record.cancelId}`)
+  viewCancellationRecord(record)
+}
+
+function openSellerCancellation() {
+  const target = getSellerCancellationTarget()
+  if (!target.ok) return void ElMessage.warning(target.error)
+  const probe = probeSellerCancellation({ shopId: target.conversation.shopId, orderId: target.order.orderNo, buyer: target.conversation.buyerId })
+  if (probe.kind === 'existing') return viewExistingCancellation(probe.record)
+  sellerCancellationError.value = ''
+  sellerCancellationTarget.value = {
+    key: target.key, order: target.order, buyer: target.conversation.buyerId,
+    payment: target.order.sellerCancellation?.payment,
+  }
+}
+
+function submitSellerCancellation() {
+  const pending = sellerCancellationTarget.value
+  if (!pending || !buyerPageActive.value) return
+  const target = getSellerCancellationTarget()
+  if (!target.ok || target.key !== pending.key) {
+    sellerCancellationError.value = sellerCancellationScopeChanged
+    return
+  }
+  const probe = probeSellerCancellation({ shopId: target.conversation.shopId, orderId: target.order.orderNo, buyer: target.conversation.buyerId })
+  if (probe.kind === 'existing') {
+    sellerCancellationTarget.value = undefined
+    return viewExistingCancellation(probe.record)
+  }
+  const evidence = target.order.sellerCancellation
+  const blocked = probe.kind === 'blocked' ? probe.message : sellerCancellationBlockedReason(target.order)
+  if (blocked || !evidence || evidence.payment === 'unknown' || evidence.payment !== pending.payment) {
+    sellerCancellationError.value = blocked || sellerCancellationPaymentChanged
+    return
+  }
+  const result = createSellerCancellation({
+    order: target.order,
+    source: { conversationId: target.conversation.id, messageId: target.message.id },
+    operator: currentHandlerName.value,
+    marketplaceId: evidence.marketplaceId,
+    site: evidence.site,
+    payment: evidence.payment,
+  })
+  if (result.kind === 'blocked') {
+    sellerCancellationError.value = result.message
+    return
+  }
+  sellerCancellationTarget.value = undefined
+  if (result.kind === 'existing') return viewExistingCancellation(result.record)
+  ElMessage.success(`已建立取消记录 ${result.record.cancelId}`)
+  viewCancellationRecord(result.record)
+}
 const allSelected = computed(() => pageRows.value.length > 0 && pageRows.value.every(c => selected.value.includes(c.id)))
 const partlySelected = computed(() => selected.value.length > 0 && !allSelected.value)
 const outsideResults = computed(() => current.value && !results.value.some(entry => entry.id === activeEntryId.value))
@@ -163,7 +285,7 @@ const id = () => globalThis.crypto?.randomUUID?.() ?? `demo-${Date.now()}-${Math
 function copyDraft(d: ReplyDraft): ReplyDraft { return { body: d.body, bodyHtml: d.bodyHtml, attachments: d.attachments.map(a => ({ ...a })) } }
 function signature(d: ReplyDraft) { return JSON.stringify([d.body, d.bodyHtml ?? '', d.attachments]) }
 function draftPresent(c: Conversation) { return ['reply', 'note'].some(m => { const d = session.drafts[draftKey(c.id, m as 'reply' | 'note')]; return !!d && (!!d.body.trim() || d.attachments.length > 0) }) }
-function priorityLabel(c: Conversation) { return priorityOptions.find(p => p.value === (c.priority ?? 'normal'))?.label ?? '普通' }
+function stageLabel(c: Conversation) { return mailStageOptions.find(stage => stage.value === c.stage)?.label ?? '未设置' }
 function tagLabel(t: string) { return tagOptions.find(o => o.value === t)?.label ?? t }
 function selectEntry(entry: MailboxEntry, markRead = true) {
   const c = entry.conversation
@@ -182,9 +304,9 @@ function applyFilters() {
   filterError.value = 校验字段搜索(filters.query, filters.mode, fields.find(f => f.value === filters.field)?.kind) ?? (fields.some(f => f.value === filters.field) ? '' : '请选择搜索字段')
   if (filterError.value) return
   mineApplied.value = false
-  Object.assign(applied, { ...filters, shopIds: [...filters.shopIds], assignees: [...filters.assignees] }); appliedPriorities.value = [...priorities.value]; appliedTags.value = [...tagsFilter.value]; page.value = 1; selected.value = []; ensureSelection()
+  Object.assign(applied, { ...filters, shopIds: [...filters.shopIds], assignees: [...filters.assignees] }); appliedStages.value = [...stages.value]; appliedTags.value = [...tagsFilter.value]; page.value = 1; selected.value = []; ensureSelection()
 }
-function resetFilters() { Object.assign(filters, defaults()); priorities.value = []; tagsFilter.value = []; queue.value = 'all'; processingFilter.value = 'all'; applyFilters() }
+function resetFilters() { Object.assign(filters, defaults()); stages.value = []; tagsFilter.value = []; queue.value = 'all'; processingFilter.value = 'all'; applyFilters() }
 function applyMyAssignee(id: string) {
   filters.assignees = [id]
   applied.assignees = [id]
@@ -213,10 +335,10 @@ function scrollToTarget() { void nextTick(() => {
 }) }
 watch(() => session.activeId, () => { notesOnly.value = false; scrollToTarget() })
 watch(selectionKey, () => { session.selectedOrderId = orderSelections[selectionKey.value] ?? '' })
-watch(currentHandlerId, () => { ensureSelection(); batchDialog.value = false; assignmentOpen.value = false; tagDialog.value = false; verificationOpen.value = false; logOpen.value = false; settingsOpen.value = false })
+watch(currentHandlerId, () => { ensureSelection(); batchDialog.value = false; assignmentOpen.value = false; tagDialog.value = false; verificationOpen.value = false; logOpen.value = false; settingsOpen.value = false; sellerCancellationTarget.value = undefined })
+watch(() => route?.fullPath, () => { sellerCancellationTarget.value = undefined })
 watch([() => current.value?.messages.length, () => session.readerOpen, notesOnly], scrollToTarget)
 watch(() => results.value.length, () => { page.value = Math.min(page.value, totalPages.value) })
-watch(sorting, () => { page.value = 1; selected.value = [] }, { flush: 'sync' })
 watch(() => pageRows.value.map(c => c.id).join('|'), () => { selected.value = selected.value.filter(id => pageRows.value.some(entry => entry.id === id)) }, { flush: 'sync' })
 watch(() => tagOptions.map(t => t.value).join('|'), () => {
   const valid = (id: string) => tagOptions.some(t => t.value === id)
@@ -304,7 +426,7 @@ async function markBatch(action: string) {
 }
 async function ignoreCurrent() { if (!current.value || !authorized(current.value, 'ignore')) return; const c = current.value; if (c.status === 'ignored') return restoreConversation(c); try { await ElMessageBox.confirm('忽略后可在“已忽略”查看，收发记录与草稿保留，不发送消息，可取消忽略。', '忽略会话', { confirmButtonText: '忽略', cancelButtonText: '取消' }) } catch { return }; setStatus(c, 'ignored') }
 async function allRead() {
-  const conversations = filterConversations(session.conversations.filter(c => canOperateMail(c, 'read')), 'ebay', 'all', { ...applied, onlyUnread: false }, session.orders).filter(c => (!appliedPriorities.value.length || appliedPriorities.value.includes(c.priority ?? 'normal')) && (!appliedTags.value.length || c.tags?.some(t => appliedTags.value.includes(t))))
+  const conversations = filterConversations(session.conversations.filter(c => canOperateMail(c, 'read')), 'ebay', 'all', { ...applied, onlyUnread: false }, session.orders).filter(matchesAppliedClassification)
   const scope = mailboxEntries(conversations, 'ebay').filter(entry => isEntryUnread(entry) && matchesEntryTextSearch(entry, applied))
   if (!scope.length) return void ElMessage.info('当前查询范围没有未读的 eBay 来信')
   const targets = [...new Map(scope.map(entry => [entry.conversation.id, entry.conversation])).values()]
@@ -353,11 +475,22 @@ function collectMail() {
   ElMessage.success('已收取一封新来信')
 }
 function setFlag(c: Conversation, value: boolean) { if (setPersonalMailStar(c, value)) recordMailOperation(c, currentHandlerName.value, value ? '加星关注' : '取消星标', value ? '未星标 → 已星标' : '已星标 → 未星标') }
-function setPriority(c: Conversation, value: string) { if (!authorized(c, 'priority') || !priorityOptions.some(item => item.value === value)) return; changeMailProperty(c, 'priority', value as Conversation['priority'], currentHandlerName.value, '设置优先级', `${priorityLabel(c)} → ${priorityOptions.find(item => item.value === value)!.label}`) }
+function setStage(c: Conversation, value: string) {
+  const stage = mailStageOptions.find(option => option.value === value)
+  if (!stage || !authorized(c, 'stage')) return false
+  return changeMailProperty(c, 'stage', stage.value, currentHandlerName.value, '设置阶段', stageLabel(c) + ' → ' + stage.label)
+}
 const tagDialog = ref(false), tagIds = ref<string[]>([]), tagDraft = ref<string[]>([])
 function editTags(ids: string[]) { tagIds.value = ids.filter(id => canOperateMail(session.conversations.find(c => c.id === id), 'tags')); if (!tagIds.value.length) return void ElMessage.warning('没有这些会话的标签权限'); tagDraft.value = tagIds.value.length === 1 ? [...(session.conversations.find(c => c.id === tagIds.value[0])?.tags ?? [])] : []; tagDialog.value = true }
 function saveTags() { session.conversations.filter(c => tagIds.value.includes(c.id) && canOperateMail(c, 'tags')).forEach(c => { const tags = [...new Set(tagDraft.value.filter(id => tagOptions.some(t => t.value === id)))]; changeMailProperty(c, 'tags', tags, currentHandlerName.value, '设置业务标签', `${(c.tags ?? []).map(tagLabel).join('、') || '无标签'} → ${tags.map(tagLabel).join('、') || '无标签'}`) }); tagDialog.value = false; ElMessage.success('业务标签已更新') }
-function batchPriority(value: string) { const ids = [...currentSelected.value]; session.conversations.filter(c => ids.includes(c.id)).forEach(c => setPriority(c, value)); ElMessage.success('已更新所选会话优先级') }
+function setBatchStage(value: string) {
+  const ids = currentSelected.value
+  const targets = session.conversations.filter(c => ids.includes(c.id) && canOperateMail(c, 'stage'))
+  if (!targets.length) return void ElMessage.warning('没有所选会话的阶段设置权限')
+  const changed = targets.filter(c => setStage(c, value)).length
+  if (changed) ElMessage.success('已更新 ' + changed + ' 个会话的阶段')
+  else ElMessage.info('所选会话的阶段未变化')
+}
 function saveDraft() { if (!current.value) return; composer.value.savedAt = now(); ElMessage.success('草稿已保留在本次会话中') }
 function attachmentInfo(a: MessageAttachment) { ElMessage.info(`${a.name} · ${a.source === 'url' ? '链接附件待获取' : `${(a.size / 1024).toFixed(0)} KB`}`) }
 function toggleTranslation(m: MailMessage) { if (!m.translation) return void ElMessage.info('此条消息暂无译文'); translations.value = translations.value.includes(m.id) ? translations.value.filter(v => v !== m.id) : [...translations.value, m.id] }
@@ -371,7 +504,7 @@ interface SendSnapshot {
   autoNext?: boolean
   interactionRevision?: number
 }
-function viewKey() { return JSON.stringify([session.folder, queue.value, processingFilter.value, applied, appliedPriorities.value, appliedTags.value, sorting.value]) }
+function viewKey() { return JSON.stringify([session.folder, queue.value, processingFilter.value, applied, appliedStages.value, appliedTags.value]) }
 function incomingCoveredByReply(c: Conversation, source?: MailMessage) {
   const index = source ? c.messages.findIndex(message => message.id === source.id) : -1
   return c.messages.slice(0, index + 1).filter(message => message.kind === 'incoming' && !message.historical).map(message => message.id)
@@ -575,7 +708,7 @@ const buyerPageActive = useBuyerPageActive()
         <MultiFilter v-model="filters.shopIds" :options="shops" placeholder="全部店铺" :width="132" />
         <MultiFilter v-model="filters.assignees" :options="assignees" placeholder="处理人" :width="136" />
         <ElButton :class="{ 'is-applied': applied.assignees.length === 1 && applied.assignees[0] === currentHandlerId }" @click="showMine">只看我的</ElButton>
-        <MultiFilter v-model="priorities" :options="priorityOptions" placeholder="全部优先级" :width="132" />
+        <MultiFilter v-model="stages" :options="mailStageOptions" placeholder="全部阶段" :width="132" />
         <MultiFilter v-model="tagsFilter" :options="tagOptions" placeholder="全部标签" :width="132" />
         <ElCheckbox v-model="filters.onlyFlagged">仅星标</ElCheckbox>
         <div class="mail-search-actions"><FieldSearch v-model="filters.query" v-model:field="filters.field" v-model:mode="filters.mode" :fields="fields" aria-prefix="站内信" :width="365" @search="applyFilters" /><ElButton type="primary" @click="applyFilters">查询</ElButton><ElButton @click="resetFilters">重置</ElButton></div>
@@ -596,17 +729,17 @@ const buyerPageActive = useBuyerPageActive()
         <div class="mail-folder-heading"><span>eBay站内信</span><ElTooltip :content="session.foldersCollapsed ? '展开文件夹' : '收起文件夹'" placement="right"><ElButton text :aria-label="session.foldersCollapsed ? '展开文件夹' : '收起文件夹'" :aria-expanded="!session.foldersCollapsed" @click="session.foldersCollapsed = !session.foldersCollapsed"><ElIcon><component :is="session.foldersCollapsed ? ArrowRight : ArrowLeft" /></ElIcon></ElButton></ElTooltip></div>
         <ElTooltip v-for="f in folderRows" :key="f.id" :content="`${f.label} · ${f.count} 条记录 · 待处理 ${f.pending}`" placement="right" :disabled="!session.foldersCollapsed"><button class="mail-folder" :class="{ active: session.folder === f.id }" :aria-label="`文件夹：${f.label}`" :aria-current="session.folder === f.id ? 'page' : undefined" @click="changeFolder(f.id)"><ElIcon><component :is="folderIcons[f.id] || FolderOpened" /></ElIcon><span>{{ f.label }}</span><b>{{ f.count }}</b></button></ElTooltip>
         <div class="mail-folder-options"><ElCheckbox v-model="session.onlyPendingFolders" aria-label="只显示有待处理的文件夹" title="买家按待处理状态，eBay通知按未读；只控制文件夹显示"><span>只显示有待处理<br />的文件夹</span></ElCheckbox><p v-if="session.onlyPendingFolders">当前文件夹始终保留</p></div>
-        <div class="mail-folder-legend"><span>星标 · 个人关注</span><span>标签 · 业务分类</span><span>优先级 · 处理顺序</span></div>
+        <div class="mail-folder-legend"><span>星标 · 个人关注</span><span>标签 · 业务分类</span><span>阶段 · 售前／售中／售后</span></div>
       </nav>
       <aside v-if="session.listOpen" class="mail-inbox" aria-label="信件列表" v-prototype="annotation('list', '信件与会话列表')">
         <div class="mail-list-filters" v-prototype="annotation('sources', '文件夹消息来源')">
-          <div v-if="showReadQueues" class="mail-queues mail-reading-filters" role="group" aria-label="阅读状态筛选" v-prototype="annotation('queue', '阅读筛选与处理状态区别')"><span class="mail-filter-group-label">阅读</span><button v-for="q in [{ id: 'all', label: '全部' }, { id: 'unread', label: '未读' }, { id: 'read', label: '已读' }]" :key="q.id" :class="{ active: queue === q.id }" :aria-pressed="queue === q.id" @click="changeQueue(q.id)">{{ q.label }}</button><select v-model="sorting" class="mail-sort-select" aria-label="会话排序"><option value="recent">时间倒序</option><option value="priority">优先级优先</option></select></div>
-          <div v-if="showProcessingFilters" class="mail-queues mail-processing-filters" role="group" aria-label="处理状态筛选" v-prototype="annotation('processing', '处理状态筛选与标注')"><span class="mail-filter-group-label">处理</span><button v-for="q in [{ id: 'all', label: '全部' }, { id: 'pending', label: '待处理' }, { id: 'processed', label: '已处理' }] as const" :key="q.id" :class="{ active: processingFilter === q.id }" :aria-pressed="processingFilter === q.id" @click="changeProcessingFilter(q.id)">{{ q.label }}</button><select v-if="!showReadQueues" v-model="sorting" class="mail-sort-select" aria-label="会话排序"><option value="recent">时间倒序</option><option value="priority">优先级优先</option></select></div>
+          <div v-if="showReadQueues" class="mail-queues mail-reading-filters" role="group" aria-label="阅读状态筛选" v-prototype="annotation('queue', '阅读筛选与处理状态区别')"><span class="mail-filter-group-label">阅读</span><button v-for="q in [{ id: 'all', label: '全部' }, { id: 'unread', label: '未读' }, { id: 'read', label: '已读' }]" :key="q.id" :class="{ active: queue === q.id }" :aria-pressed="queue === q.id" @click="changeQueue(q.id)">{{ q.label }}</button></div>
+          <div v-if="showProcessingFilters" class="mail-queues mail-processing-filters" role="group" aria-label="处理状态筛选" v-prototype="annotation('processing', '处理状态筛选与标注')"><span class="mail-filter-group-label">处理</span><button v-for="q in [{ id: 'all', label: '全部' }, { id: 'pending', label: '待处理' }, { id: 'processed', label: '已处理' }] as const" :key="q.id" :class="{ active: processingFilter === q.id }" :aria-pressed="processingFilter === q.id" @click="changeProcessingFilter(q.id)">{{ q.label }}</button></div>
         </div>
         <div class="mail-batch" v-prototype="annotation('assignment', '批量操作与指派')">
           <ElCheckbox :model-value="allSelected" :indeterminate="partlySelected" aria-label="勾选本页信件" @change="selectPage($event === true)" /><span v-if="selected.length" class="mail-selected-count">{{ selected.length }}</span>
           <ElButton link :disabled="!selected.length" @click="openAssignment(currentSelected)">指派</ElButton><ElButton v-if="!isNoticeScope" link :disabled="!selected.length" @click="openBatchReply">批量回复</ElButton>
-          <ElButton link :disabled="!selected.length" @click="editTags(currentSelected)">标签</ElButton><ElDropdown :disabled="!selected.length" trigger="click" @command="batchPriority"><ElButton link :disabled="!selected.length">优先级</ElButton><template #dropdown><ElDropdownMenu><ElDropdownItem v-for="p in priorityOptions" :key="p.value" :command="p.value">{{ p.label }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
+          <ElButton link :disabled="!selected.length" @click="editTags(currentSelected)">标签</ElButton><ElDropdown :disabled="!selected.length" trigger="click" @command="setBatchStage"><ElButton link :disabled="!selected.length">阶段</ElButton><template #dropdown><ElDropdownMenu><ElDropdownItem v-for="p in mailStageOptions" :key="p.value" :command="p.value">{{ p.label }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
           <ElButton v-if="isNoticeScope" class="mail-all-read" link v-prototype="annotation('allRead', '通知全部标已读的范围')" @click="allRead">所有标记已读</ElButton>
           <ElDropdown class="mail-batch-more" :disabled="!selected.length" trigger="click" @command="markBatch"><ElButton link :disabled="!selected.length" aria-label="批量更多操作">更多<ElIcon><MoreFilled /></ElIcon></ElButton><template #dropdown><ElDropdownMenu><ElDropdownItem v-if="showReadQueues" command="read">标记已读</ElDropdownItem><ElDropdownItem v-if="showReadQueues" command="unread">标记未读</ElDropdownItem><ElDropdownItem command="flag" divided>加星关注</ElDropdownItem><ElDropdownItem command="unflag">取消星标</ElDropdownItem><ElDropdownItem command="ignored" divided>批量忽略</ElDropdownItem><ElDropdownItem v-if="session.folder === 'ignored'" command="restore">取消忽略</ElDropdownItem><ElDropdownItem v-if="!isNoticeScope" command="pending">标注待处理</ElDropdownItem><ElDropdownItem v-if="!isNoticeScope" command="processed">标注已处理</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
         </div>
@@ -615,8 +748,8 @@ const buyerPageActive = useBuyerPageActive()
             <div class="mail-row-select"><ElCheckbox :model-value="selected.includes(entry.id)" :aria-label="`勾选${entrySubject(entry)} ${entry.conversation.buyerId || 'eBay'}`" @change="setSelected(entry, $event === true)" /><button class="mail-star" :disabled="!canOperateMail(entry.conversation, 'star')" :class="{ active: getPersonalMailStar(entry.conversation) }" :aria-label="`${getPersonalMailStar(entry.conversation) ? '取消星标' : '加星关注'} ${entry.conversation.buyerId || entry.conversation.subject}`" @click="setFlag(entry.conversation, !getPersonalMailStar(entry.conversation))"><ElIcon><component :is="getPersonalMailStar(entry.conversation) ? StarFilled : Star" /></ElIcon></button></div>
             <div class="mail-row-content" role="button" tabindex="0" @keydown.enter.self.prevent="selectEntry(entry)" @keydown.space.self.prevent="selectEntry(entry)" :aria-label="`打开${entrySubject(entry)} ${entry.conversation.buyerId || 'eBay'}`" :aria-pressed="activeEntryId === entry.id" @click="selectEntry(entry)">
               <span class="mail-row-top"><span class="mail-row-name"><i v-if="isEntryUnread(entry)" class="mail-unread-dot" /><template v-if="entry.conversation.source === 'ebay'">eBay</template><BuyerLink v-else :shop-id="entry.conversation.shopId" :buyer-id="entry.conversation.buyerId" /></span><time>{{ formatMailTime(entry.message?.at ?? entry.conversation.updatedAt) }}</time></span>
-              <span class="mail-row-subject-line"><strong class="mail-row-subject" :title="entrySubject(entry)"><i v-if="entry.conversation.priority === 'urgent' || entry.conversation.priority === 'high'" class="mail-priority-dot" :class="entry.conversation.priority" :title="priorityLabel(entry.conversation)" />{{ entrySubject(entry) }}</strong><span v-if="entry.conversation.source === 'buyer'" class="mail-row-status" :class="`status-${entry.conversation.status}`">{{ entry.conversation.status === 'processed' ? '已处理' : entry.conversation.status === 'ignored' ? '已忽略' : '待处理' }}</span></span><span class="mail-row-preview">{{ entry.message ? getMessageBodyText(entry.message) : getPreview(entry.conversation) }}</span>
-              <span v-if="entry.message?.delivery || entry.conversation.tags?.length || entry.conversation.messages.some(m => m.kind === 'note')" class="mail-row-badges"><em v-if="entry.message?.delivery" :class="{ 'mail-failed-badge': ['failed', 'unknown'].includes(entry.message.delivery) }">{{ deliveryText[entry.message.delivery] }}</em><em v-if="entry.message?.sendSource === 'automation'" class="mail-automation-badge">自动发送</em><em v-for="t in entry.conversation.tags?.slice(0, 2)" :key="t" :style="tagStyle(t)">{{ tagLabel(t) }}</em><em v-if="entry.conversation.messages.some(m => m.kind === 'note')" class="mail-note-badge">备注 {{ entry.conversation.messages.filter(m => m.kind === 'note').length }}</em></span>
+              <span class="mail-row-subject-line"><strong class="mail-row-subject" :title="entrySubject(entry)">{{ entrySubject(entry) }}</strong><span v-if="entry.conversation.source === 'buyer'" class="mail-row-status" :class="`status-${entry.conversation.status}`">{{ entry.conversation.status === 'processed' ? '已处理' : entry.conversation.status === 'ignored' ? '已忽略' : '待处理' }}</span></span><span class="mail-row-preview">{{ entry.message ? getMessageBodyText(entry.message) : getPreview(entry.conversation) }}</span>
+              <span v-if="entry.message?.delivery || entry.conversation.stage || entry.conversation.tags?.length || entry.conversation.messages.some(m => m.kind === 'note')" class="mail-row-badges"><em v-if="entry.message?.delivery" :class="{ 'mail-failed-badge': ['failed', 'unknown'].includes(entry.message.delivery) }">{{ deliveryText[entry.message.delivery] }}</em><em v-if="entry.message?.sendSource === 'automation'" class="mail-automation-badge">自动发送</em><em v-if="entry.conversation.stage" class="mail-row-stage">{{ stageLabel(entry.conversation) }}</em><em v-for="t in entry.conversation.tags?.slice(0, 2)" :key="t" :style="tagStyle(t)">{{ tagLabel(t) }}</em><em v-if="entry.conversation.messages.some(m => m.kind === 'note')" class="mail-note-badge">备注 {{ entry.conversation.messages.filter(m => m.kind === 'note').length }}</em></span>
               <span v-if="automationLabel(entry.message)" class="mail-automation-rule" :title="automationLabel(entry.message)">{{ automationLabel(entry.message) }}</span>
               <span class="mail-row-bottom"><span>{{ entry.conversation.shopName }}</span><span v-if="draftPresent(entry.conversation)" class="mail-draft-tag">草稿</span><span v-if="entry.conversation.source === 'buyer'">{{ handlerText(entry.conversation) }}</span><button v-if="entry.message && hasMailVerification(entry.message)" class="mail-verification-link" @click.stop="openVerification(entry.conversation, entry.message)">查看核查</button></span>
             </div>
@@ -651,11 +784,24 @@ const buyerPageActive = useBuyerPageActive()
               <ElButton v-if="current.source === 'buyer' && current.status !== 'ignored'" class="mail-process-action" :disabled="!canOperateMail(current, 'process')" v-prototype="annotation('queue', '本地待处理与已处理')" type="primary" plain size="small" @click="markCurrentStatus">{{ current.status === 'processed' ? '标注待处理' : '标注已处理' }}</ElButton>
               <ElButton class="mail-inline-action" :disabled="!canOperateMail(current, 'ignore')" link v-prototype="annotation('ignore', '忽略与恢复')" @click="ignoreCurrent">{{ current.status === 'ignored' ? '取消忽略' : '忽略' }}</ElButton>
               <ElTooltip :content="getPersonalMailStar(current) ? '取消星标' : '加星关注'"><ElButton text :disabled="!canOperateMail(current, 'star')" :aria-label="getPersonalMailStar(current) ? '取消当前星标' : '关注当前信件'" :class="{ 'is-flagged': getPersonalMailStar(current) }" @click="setFlag(current, !getPersonalMailStar(current))"><ElIcon><component :is="getPersonalMailStar(current) ? StarFilled : Star" /></ElIcon></ElButton></ElTooltip>
-              <ElDropdown trigger="click"><ElButton text aria-label="当前信件更多操作"><ElIcon><MoreFilled /></ElIcon></ElButton><template #dropdown><ElDropdownMenu><ElDropdownItem v-if="currentEntry" @click="canOperateMail(current, 'read') && setConversationUnread(current, !current.unread)" :disabled="!canOperateMail(current, 'read')"><span v-prototype="annotation('read', '整会话已读未读同步')">{{ current.unread ? '标记已读' : '标记未读' }}</span></ElDropdownItem><ElDropdownItem @click="openAssignment([current.id])">指派客服</ElDropdownItem><ElDropdownItem @click="openOperationLogs(current)"><span v-prototype="annotation('operationLogs', '会话操作日志')">操作日志</span></ElDropdownItem><ElDropdownItem @click="ignoreCurrent">{{ current.status === 'ignored' ? '取消忽略' : '忽略会话' }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
+              <ElDropdown trigger="click">
+                <ElButton text aria-label="当前信件更多操作"><ElIcon><MoreFilled /></ElIcon></ElButton>
+                <template #dropdown>
+                  <ElDropdownMenu>
+                    <ElDropdownItem v-if="currentEntry" @click="canOperateMail(current, 'read') && setConversationUnread(current, !current.unread)" :disabled="!canOperateMail(current, 'read')"><span v-prototype="annotation('read', '整会话已读未读同步')">{{ current.unread ? '标记已读' : '标记未读' }}</span></ElDropdownItem>
+                    <ElDropdownItem @click="openAssignment([current.id])">指派客服</ElDropdownItem>
+                    <ElDropdownItem @click="openOperationLogs(current)"><span v-prototype="annotation('operationLogs', '会话操作日志')">操作日志</span></ElDropdownItem>
+                    <ElDropdownItem @click="ignoreCurrent">{{ current.status === 'ignored' ? '取消忽略' : '忽略会话' }}</ElDropdownItem>
+                    <ElDropdownItem v-if="current.source === 'buyer' && !notesOnly && session.folder !== 'drafts'" divided @click="openSellerCancellation">
+                      <span v-prototype="annotation('sellerCancellation', '按买家来信取消订单')">取消订单</span>
+                    </ElDropdownItem>
+                  </ElDropdownMenu>
+                </template>
+              </ElDropdown>
             </div>
           </div>
           <div class="mail-header-secondary">
-            <div class="mail-classification" v-prototype="annotation('priority', '优先级与业务标签')"><label>优先级 <select :value="current.priority ?? 'normal'" aria-label="当前会话优先级" @change="setPriority(current, ($event.target as HTMLSelectElement).value)"><option v-for="p in priorityOptions" :key="p.value" :value="p.value">{{ p.label }}</option></select></label><button class="mail-tag-editor" v-prototype="annotation('tags', '个人星标与业务标签')" :title="current.tags?.length ? current.tags.map(tagLabel).join(' / ') : '添加标签'" @click="editTags([current.id])"><ElIcon><CollectionTag /></ElIcon><span class="mail-active-tags"><i v-for="t in current.tags" :key="t" :style="tagStyle(t)">{{ tagLabel(t) }}</i><span v-if="!current.tags?.length">添加标签</span></span></button></div>
+            <div class="mail-classification" v-prototype="annotation('priority', '阶段与业务标签')"><label>阶段 <select :value="current.stage ?? ''" :disabled="!canOperateMail(current, 'stage')" aria-label="当前会话阶段" @change="setStage(current, ($event.target as HTMLSelectElement).value)"><option value="" disabled>未设置</option><option v-for="p in mailStageOptions" :key="p.value" :value="p.value">{{ p.label }}</option></select></label><button class="mail-tag-editor" v-prototype="annotation('tags', '个人星标与业务标签')" :title="current.tags?.length ? current.tags.map(tagLabel).join(' / ') : '添加标签'" @click="editTags([current.id])"><ElIcon><CollectionTag /></ElIcon><span class="mail-active-tags"><i v-for="t in current.tags" :key="t" :style="tagStyle(t)">{{ tagLabel(t) }}</i><span v-if="!current.tags?.length">添加标签</span></span></button></div>
             <div v-if="current.source === 'buyer'" class="mail-ownership" v-prototype="annotation('assignment', '指派客服与实际处理人')"><span class="mail-assignment-controls">处理人 <button @click="openAssignment([current.id])">{{ handlerText(current) }}</button><button v-if="!getConversationHandlerIds(current).includes(currentHandlerId)" class="mail-claim" @click="assignMe">指派给我</button></span><ElTooltip :content="`最近处理：${handlerSummary}`" placement="bottom"><span class="mail-last-handler" tabindex="0">最近处理：{{ handlerSummary }}</span></ElTooltip></div>
           </div>
         </header>
@@ -678,6 +824,11 @@ const buyerPageActive = useBuyerPageActive()
     </div>
     <MailSettings v-model="settingsOpen" />
     <MailVerificationDialog v-if="verificationConversation && verificationMessage" v-model="verificationOpen" :conversation="verificationConversation" :message="verificationMessage" />
+    <SellerCancellationReview v-if="sellerCancellationTarget && sellerCancellationReviewOrder"
+      :model-value="buyerPageActive" :order="sellerCancellationReviewOrder" :buyer="sellerCancellationTarget.buyer"
+      :block-reason="sellerCancellationReviewBlock"
+      @update:model-value="value => { if (buyerPageActive && !value) sellerCancellationTarget = undefined }"
+      @confirm="submitSellerCancellation" />
     <ElDialog :model-value="buyerPageActive && logOpen" @update:model-value="value => { if (buyerPageActive) logOpen = value }" title="操作日志" width="min(720px, 94vw)" :destroy-on-close="buyerPageActive"><div class="mail-operation-log-body"><p>{{ logConversation?.shopName }} · <BuyerLink v-if="logConversation?.source === 'buyer'" :shop-id="logConversation.shopId" :buyer-id="logConversation.buyerId" /><template v-else>eBay通知</template></p><CustomerServiceLogList :key="JSON.stringify([logConversation?.shopId, logConversationId])" :entries="logConversation?.operationLogs ?? []" :show-heading="false" :collapsed="false" :format-time="formatMailTime" /></div><template #footer><ElButton @click="logOpen = false">关闭</ElButton></template></ElDialog>
     <ElDialog :model-value="buyerPageActive && assignmentOpen" @update:model-value="value => { if (buyerPageActive) assignmentOpen = value }" title="指派客服" width="440px" :destroy-on-close="buyerPageActive"><p>将 {{ assignmentIds.length }} 条记录指派给：</p><ElSelect :model-value="assignmentValue" multiple clearable aria-label="指派客服选择" @update:model-value="changeAssignment"><ElOption v-for="a in handlerOptions" :key="a.value" :label="a.label" :value="a.value" /></ElSelect><p class="mail-help">选中的客服均可办理同一会话。</p><template #footer><ElButton @click="saveAssignment(true)">恢复自动分配</ElButton><ElButton @click="changeAssignment([currentHandlerId])">指派给我</ElButton><ElButton @click="assignmentOpen = false">取消</ElButton><ElButton type="primary" @click="saveAssignment()">确定指派</ElButton></template></ElDialog>
     <ElDialog :model-value="buyerPageActive && tagDialog" @update:model-value="value => { if (buyerPageActive) tagDialog = value }" title="业务标签" width="460px"><p>{{ tagIds.length > 1 ? `为 ${tagIds.length} 个会话统一设置以下标签，将替换原标签。` : '可选择多个业务标签，取消勾选即可移除。' }}</p><div class="mail-tag-options"><ElCheckbox v-for="t in tagOptions" :key="t.value" :model-value="tagDraft.includes(t.value)" @change="v => tagDraft = v ? [...tagDraft, t.value] : tagDraft.filter(x => x !== t.value)"><span class="mail-tag-choice" :style="tagStyle(t.value)">{{ t.label }}</span></ElCheckbox></div><template #footer><ElButton @click="tagDialog = false">取消</ElButton><ElButton type="primary" @click="saveTags">保存标签</ElButton></template></ElDialog>

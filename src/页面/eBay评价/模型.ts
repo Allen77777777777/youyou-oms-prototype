@@ -21,10 +21,48 @@ export function isEffectiveReview(record: ReviewRecord): boolean {
 export function isNonPositiveReview(record: ReviewRecord): boolean {
   return record.commentType === 'NEGATIVE' || record.commentType === 'NEUTRAL'
 }
-/** 业务展示、搜索与导出统一使用此投影；平台隐藏时保留底层原值但不再暴露内容。 */
-export function getReviewDisplay(record: ReviewRecord): Pick<ReviewRecord, 'content' | 'translation' | 'reply' | 'followup'> & { hidden: boolean } {
+export const NEGATIVE_REVIEW_REMOVED = '该差评已移除'
+
+function isConfirmedBuyerRevision(record: ReviewRecord): boolean {
+  return record.previousCommentType !== undefined && record.automated === false && isEffectiveReview(record)
+}
+
+/** 历史正文只供评价详情使用。 */
+export function getReviewRevisionBefore(record: ReviewRecord): string | undefined {
+  if (!isConfirmedBuyerRevision(record)) return undefined
+  const previousContent = record.previousContent
+  if (!previousContent?.trim()) return '未留存原评价正文'
+  if (record.previousContentRemovedPerPolicy || record.previousContentState === 'WITHDRAWN') return '原评价正文已移除'
+  if (record.previousContentState === 'HIDDEN') return '原评价正文已隐藏'
+  return previousContent
+}
+
+type ReviewDisplay = Pick<ReviewRecord, 'content' | 'translation' | 'reply' | 'followup'> & {
+  hidden: boolean
+  contentSuppressed?: true
+  removalReason?: '评价已撤回' | '买家已改为好评'
+}
+
+/** 列表、详情、搜索与导出共用可见正文和原差评的处理结果。 */
+export function getReviewDisplay(record: ReviewRecord): ReviewDisplay {
   if (record.platformState === 'HIDDEN') return { hidden: true, content: '该评价内容已被平台隐藏', translation: '', reply: undefined, followup: undefined }
-  return { hidden: false, content: record.content, translation: record.translation, reply: record.reply, followup: record.followup }
+  const display: ReviewDisplay = { hidden: false, content: record.content, translation: record.translation, reply: record.reply, followup: record.followup }
+  if (record.commentType === 'NEGATIVE' && record.platformState === 'WITHDRAWN') {
+    return { ...display, content: NEGATIVE_REVIEW_REMOVED, translation: '', contentSuppressed: true, removalReason: '评价已撤回' }
+  }
+  if (record.commentType === 'POSITIVE' && record.previousCommentType === 'NEGATIVE' && isConfirmedBuyerRevision(record)) {
+    display.removalReason = '买家已改为好评'
+  }
+  if (record.commentTextRemovedPerPolicy || record.feedbackCommentState === 'WITHDRAWN') {
+    return { ...display, content: '评价正文已移除', translation: '', contentSuppressed: true }
+  }
+  if (record.feedbackCommentState === 'HIDDEN') {
+    return { ...display, content: '评价正文已隐藏', translation: '', contentSuppressed: true }
+  }
+  if (record.platformState === 'REVISED') {
+    return { ...display, content: '原评价已被修改', translation: '', contentSuppressed: true }
+  }
+  return display
 }
 export function reviewDate(value: string): string {
   return 读取排序时刻(value) === undefined ? '' : 格式化北京时间(value).slice(0, 10)
@@ -55,7 +93,8 @@ export function filterReviews(records: ReviewRecord[], filters: ReviewFilters): 
     if (!命中时间范围(record.createdAt, filters.dateRange)) return false
     const field = filters.field === 'feedbackId' ? 'id' : filters.field === 'itemId' ? 'listingId' : filters.field
     // 隐藏记录可以通过ID等元数据定位，但不能通过隐藏正文反查。
-    const value = field === 'content' ? getReviewDisplay(record).hidden ? undefined : getReviewDisplay(record).content : record[field as keyof ReviewRecord]
+    const display = field === 'content' ? getReviewDisplay(record) : undefined
+    const value = display ? (display.hidden || display.contentSuppressed ? undefined : display.content) : record[field as keyof ReviewRecord]
     return 命中字段搜索(typeof value === 'string' ? value : undefined, filters.query, filters.mode, ['title', 'content'].includes(field) ? 'text' : 'identifier')
   }).sort((a, b) => compareTimeDesc(a.createdAt, b.createdAt) || a.id.localeCompare(b.id))
 }
@@ -279,10 +318,10 @@ export function toCsv(rows: (string | number | null | undefined)[][]): string {
 }
 export function exportReviewsCsv(records: ReviewRecord[]): string {
   return toCsv([
-    ['数据性质', '评价ID', '店铺', '买家', '订单号', '订单行ID', 'SKU', '商品', '评价类型', '评价来源', '平台状态', '评价时间（北京时间）', '评价内容', '回复评价', '回复时间（北京时间）', '处理状态', '处理人', '原因分类', '内部备注'],
+    ['数据性质', '评价ID', '店铺', '买家', '订单号', '订单行ID', 'SKU', '商品', '评价类型', '评价来源', '平台状态', '评价时间（北京时间）', '评价内容', '回复评价', '回复时间（北京时间）', '处理状态', '处理人', '原因分类', '内部备注', '差评移除结果', '差评移除原因'],
     ...records.map(record => {
       const display = getReviewDisplay(record)
-      return ['虚构评审数据', record.id, record.shopName, record.buyerId, record.orderNo, record.orderLineItemId, record.sku, record.title, reviewCommentLabels[record.commentType], record.automated ? 'eBay自动评价' : '买家评价', reviewPlatformLabels[record.platformState], formatReviewTime(record.createdAt), display.content, display.reply?.text ?? '', display.reply ? formatReviewTime(display.reply.at) : '', reviewHandlingLabels[record.handlingStatus], handlerNames(getReviewHandlerIds(record)), record.reason, record.notes.map(note => `${formatReviewTime(note.at)} ${note.by}：${note.text}`).join('\n')]
+      return ['虚构评审数据', record.id, record.shopName, record.buyerId, record.orderNo, record.orderLineItemId, record.sku, record.title, reviewCommentLabels[record.commentType], record.automated ? 'eBay自动评价' : '买家评价', reviewPlatformLabels[record.platformState], formatReviewTime(record.createdAt), display.content, display.reply?.text ?? '', display.reply ? formatReviewTime(display.reply.at) : '', reviewHandlingLabels[record.handlingStatus], handlerNames(getReviewHandlerIds(record)), record.reason, record.notes.map(note => `${formatReviewTime(note.at)} ${note.by}：${note.text}`).join('\n'), display.removalReason ? NEGATIVE_REVIEW_REMOVED : '', display.removalReason ?? '']
     }),
   ])
 }

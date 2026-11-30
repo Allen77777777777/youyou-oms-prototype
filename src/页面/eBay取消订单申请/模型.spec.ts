@@ -78,7 +78,7 @@ describe('取消申请身份、平台阶段与北京时间', () => {
   })
   it('店铺、发起人、状态及CancelID精确查询取交集', () => {
     const source = rows(), f = createFilters(); f.shops = [source[0]!.shopId]; f.requestor = 'BUYER'; f.states = ['APPROVAL_PENDING']; f.mode = 'exact'; f.query = `${source[0]!.cancelId}, ${source[1]!.cancelId}`
-    expect(filterCancellations(source, f).map(r => r.cancelId)).toEqual([source[0]!.cancelId]); expect(source).toHaveLength(16)
+    expect(filterCancellations(source, f).map(r => r.cancelId)).toEqual([source[0]!.cancelId]); expect(source).toHaveLength(17)
     f.states = ['CLOSED']; expect(filterCancellations(source, f)).toHaveLength(0)
   })
   it('多商品SKU定位整单，队列不随本地提交状态伪装平台进度', () => {

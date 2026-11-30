@@ -4,6 +4,7 @@ import { resetReturnSession } from '../eBay退换货申请/数据'
 import { createDisputeData } from './数据'
 import { addDisputeNote, notesForDispute } from './客服关联'
 import { disputeRecords, findRecord, refreshRecord, submitAction } from './模型'
+import { initializeDisputeFixture } from './客服关联样例'
 
 const originalActor = currentHandlerId.value
 const request = () => findRecord('demo-outdoor-uk', 'INR_REQUEST', 'DEMO-INR-101')!
@@ -14,7 +15,8 @@ describe('纠纷操作日志与来源记录隔离', () => {
   it('原提交人冻结，系统回查关联原操作，反复刷新不重复成功', () => {
     const row = request()
     expect(row.operationLogs || []).toHaveLength(0)
-    expect(submitAction(row, 'REFUND', {}, row.revision)).toBe('')
+    initializeDisputeFixture(row, 'order')
+    expect(submitAction(row, 'REFUND', { afterSaleReason: '未收到' }, row.revision)).toBe('')
     const submitted = row.operationLogs![0]!
     expect(submitted).toMatchObject({ operator: '客服01', action: '全额退款', result: '已提交' })
     currentHandlerId.value = 'staff-02'

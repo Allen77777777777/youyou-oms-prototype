@@ -8,6 +8,27 @@ const record = (id: string, title: string, status: string, description: string, 
 // 仅为明确的虚构账户映射。生产 buyerKey 应由已核验平台身份生成，不按页面 buyerId 拼接。
 const demoBuyerKey = (buyerId: string) => `prototype:verified-ebay-account:${buyerId}`
 const demoShopName = (shopId: string) => shopId === 'shop-uk' ? '演示店铺-UK' : '演示店铺-US'
+const sellerCancellationSamples = [
+  { index: 43, orderId: 'order-mail-cxl-01', orderNo: 'DEMO-MAIL-CXL-001', subject: '已提交取消申请', body: 'I submitted a cancellation request. Could you review it?', translation: '我已经提交取消申请，可以帮我处理吗？', platformEligible: false, shippedQuantity: 0, activeWarehouseExecution: false, outbounds: [] },
+  { index: 44, orderId: 'order-mail-cxl-02', orderNo: 'DEMO-MAIL-CXL-002', subject: '请求卖家取消订单', body: 'I ordered by mistake. Could you cancel this order for me?', translation: '我下错单了，可以帮我取消这笔订单吗？', platformEligible: true, shippedQuantity: 0, activeWarehouseExecution: false, outbounds: [] },
+  {
+    index: 45, orderId: 'order-mail-cxl-03', orderNo: 'DEMO-MAIL-CXL-003', subject: '仓库处理中的取消请求',
+    body: 'Could you cancel the order before it ships?', translation: '可以在发货前帮我取消订单吗？',
+    platformEligible: true, shippedQuantity: 0, activeWarehouseExecution: true,
+    outbounds: [{ packageId: '包裹 1', outboundNo: 'CK-DEMO-MAIL-CXL-003', warehouse: '谷仓 · 美国西仓', status: '待出库' }],
+  },
+  {
+    index: 46, orderId: 'order-mail-cxl-04', orderNo: 'DEMO-MAIL-CXL-004', subject: '拆包订单取消咨询',
+    body: 'Would it still be possible to cancel my order?', translation: '请问这笔订单现在还能取消吗？',
+    platformEligible: false, shippedQuantity: 1, activeWarehouseExecution: true,
+    outbounds: [
+      { packageId: '包裹 1', outboundNo: 'CK-DEMO-MAIL-CXL-004-A', warehouse: '谷仓 · 美国西仓', status: '已出库', trackingNumber: 'DEMO-TRACK-CXL-004-A' },
+      { packageId: '包裹 2', outboundNo: 'CK-DEMO-MAIL-CXL-004-B', warehouse: '4PX · 美国仓', status: '待出库' },
+    ],
+  },
+] as const
+const exampleMessageAt = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+const examplePurchasedAt = new Date(Date.parse(exampleMessageAt) - 24 * 60 * 60 * 1000).toISOString()
 
 export function createRelatedOrders(): RelatedOrder[] {
   const make = (id: string, buyerId: string, shopId = 'shop-us'): RelatedOrder => ({
@@ -74,7 +95,22 @@ export function createRelatedOrders(): RelatedOrder[] {
     record('ACT-CONTEXT-1007-1', '理线盒退款已确认', '退款成功', '仅对应 DEMO-RT-007 及其申请商品，详见原申请和内部售后单。', '2026-10-25T04:20:00Z'),
     record('ACT-CONTEXT-1007-2', '收纳袋包裹轨迹更新', '运输中', '包裹 2 已到达目的地分拨中心。', '2026-11-09T00:45:00Z'),
   ]
-  return [first, second, history, candidate1, candidate2, unsynced, failed, unknown, otherShop, contextDemo]
+  const cancellationOrders = sellerCancellationSamples.map(sample => {
+    const order = make(sample.orderId, `buyer_demo_${sample.index}`)
+    order.orderNo = sample.orderNo
+    order.omsStatus = sample.activeWarehouseExecution ? '待发货' : '待审核'
+    if (sample.shippedQuantity > 0) order.product.quantity = 2
+    order.items = [{ id: `${sample.orderNo}-L1`, title: order.product.title, systemSku: order.product.sku, platformSku: order.platformProduct?.sku, quantity: order.product.quantity }]
+    order.logistics = ready()
+    order.activity = []
+    order.sellerCancellation = {
+      marketplaceId: 'EBAY_US', site: '美国', purchasedAt: examplePurchasedAt, payment: 'paid', platformEligible: sample.platformEligible,
+      shippedQuantity: sample.shippedQuantity, activeWarehouseExecution: sample.activeWarehouseExecution,
+      outbounds: sample.outbounds.map(parcel => ({ ...parcel })),
+    }
+    return order
+  })
+  return [first, second, history, candidate1, candidate2, unsynced, failed, unknown, otherShop, contextDemo, ...cancellationOrders]
 }
 
 function incoming(id: string, buyer: string, body: string, at: string, translation: string): MailMessage {
@@ -93,7 +129,7 @@ export function createConversations(): Conversation[] {
       association: orderId ? 'confirmed' : 'none', relatedOrderIds: orderId ? [orderId] : [],
       messages: [incoming(`msg-${suffix}-1`, buyerId, body, at, translation)], sendScenario: 'success',
       product: { title: '刹车片套装', sku: 'DEMO-BP-01' },
-      priority: 'normal', tags: ['fitment'],
+      tags: ['fitment'],
     }
   }
   const first = makeBuyer(1, '商品适配与退货', '2018 model. Please help me check the return status.', '2018 年款。请帮我查看退货申请的处理进度。', 'order-01')
@@ -104,10 +140,12 @@ export function createConversations(): Conversation[] {
   ]
   first.tags = ['fitment', 'return', 'review']
   first.lastHandledBy = '客服01'; first.lastHandledAt = time('27T10:08:00'); first.lastHandledAction = '回复成功'
+  first.stage = 'afterSale'
   const second = makeBuyer(2, '物流进度咨询', 'Hi, could you tell me the shipping status of both packages?', '您好，请告诉我两个包裹各自的物流进度。', 'order-02')
   second.product = { title: '车门把手', sku: 'DEMO-DH-02' }
   second.updatedAt = time('27T09:48:00')
   second.messages[0]!.at = second.updatedAt
+  second.stage = 'inSale'
   second.tags = ['logistics']
   second.messages.unshift(
     incoming('msg-02-history', second.buyerId, 'Please let me know when my order is shipped.', time('26T09:30:00'), '我的订单发货后请通知我。'),
@@ -118,11 +156,13 @@ export function createConversations(): Conversation[] {
   installation.updatedAt = time('26T15:35:00')
   installation.lastHandledBy = '客服01'; installation.lastHandledAt = installation.updatedAt; installation.lastHandledAction = '添加备注'
   const presale = makeBuyer(4, '售前适配咨询', 'Will this item fit my vehicle? I have not placed an order yet.', '这个商品适配我的车辆吗？我还没有下单。')
+  presale.stage = 'preSale'
   presale.shopId = 'shop-uk'; presale.shopName = '演示店铺-UK'
   const pending = makeBuyer(5, '两次购买的商品确认', 'I ordered this item twice. Please check the most recent one.', '我购买过这个商品两次，请核对最近的那笔订单。')
   pending.association = 'pending'; pending.relatedOrderIds = ['order-05', 'order-06']
   pending.tags = ['fitment', 'cancellation']
   const unsynced = makeBuyer(6, '售后记录查询', 'Could you check whether my return request is available?', '请帮我确认能否查到我的退货申请。', 'order-07')
+  unsynced.stage = 'afterSale'
   unsynced.tags = ['return']
   const failed = makeBuyer(7, '后视镜盖配件咨询', 'Could you check the mirror cover size?', '可以帮我确认后视镜盖的尺寸吗？', 'order-08')
   failed.shopId = 'shop-uk'; failed.shopName = '演示店铺-UK'; failed.sendScenario = 'failed'
@@ -155,7 +195,7 @@ export function createConversations(): Conversation[] {
     const [subject, body, translation, tag] = presaleSamples[offset % presaleSamples.length]!
     const conversation = makeBuyer(index, `${subject} · 售前 ${suffix}`, `${body} I have not placed an order yet.`, `${translation}我尚未下单。`)
     if (index % 3 === 0) { conversation.shopId = 'shop-uk'; conversation.shopName = '演示店铺-UK' }
-    conversation.priority = 'normal'
+    conversation.stage = 'preSale'
     conversation.tags = [tag!]; conversation.flagged = index % 6 === 0
     conversation.assignee = index % 5 === 0 ? '' : index % 2 ? '客服01' : '客服02'
     conversation.unread = index % 3 !== 0
@@ -190,7 +230,7 @@ export function createConversations(): Conversation[] {
       id: `notice-${String(index + 1).padStart(2, '0')}`, source: 'ebay', shopId: index === 4 ? 'shop-uk' : 'shop-us', shopName: index === 4 ? '演示店铺-UK' : '演示店铺-US',
       buyerId: '', subject: subject!, unread: index === 0 || index === 1 || index === 4 || index === 6 || index === 8 || index === 10, flagged: index === 6, assignee: '', status: 'processed', updatedAt: at, canReply: false,
       association: 'none', relatedOrderIds: [], sendScenario: 'success',
-      priority: 'normal', tags: [],
+      tags: [],
       messages: [{ id: `notice-msg-${index + 1}`, kind: 'incoming', sender: 'eBay', body: paragraph!, at,
         notice: { heading: heading!, paragraphs: ['您好，', paragraph!], sections: [{ title: '通知详情', content: '请查看与当前店铺有关的信息。如有疑问，可参考平台帮助中心的相关说明。' }], footer: '此通知无需回复' },
       }],
@@ -200,7 +240,7 @@ export function createConversations(): Conversation[] {
     id: 'conv-context-07', source: 'buyer', shopId: 'shop-us', shopName: '演示店铺-US', buyerId: 'buyer_demo_r07', subject: '退款记录与分包裹配送进度',
     buyerDataScope: { buyerKey: demoBuyerKey('buyer_demo_r07'), shopIds: ['shop-us', 'shop-uk'] },
     unread: true, flagged: false, assignee: '客服01', status: 'pending', updatedAt: '2026-10-20T09:20:00+08:00', canReply: true,
-    association: 'confirmed', relatedOrderIds: ['order-context-07'], sendScenario: 'success', priority: 'normal', tags: ['return', 'logistics'],
+    association: 'confirmed', relatedOrderIds: ['order-context-07'], sendScenario: 'success', stage: 'afterSale', tags: ['return', 'logistics'],
     product: { title: '桌面理线盒 · 灰色', sku: 'HOME-CABLE-07' },
     messages: [incoming('msg-context-07-1', 'buyer_demo_r07', 'Please check the return and refund progress for the cable organizer and the delivery status of the travel bags in the other package.', '2026-10-20T09:20:00+08:00', '请帮我查看理线盒的退货退款进度，并核对另一个包裹中旅行收纳袋的配送情况。')],
   }
@@ -220,7 +260,16 @@ export function createConversations(): Conversation[] {
   checkRejected.updatedAt = '2026-11-10T03:00:00Z'
   checkRejected.messages[0]!.at = '2026-11-10T02:55:00Z'
   checkRejected.messages.push({ id: 'msg-check-rejected', kind: 'outgoing', sender: '客服01', body: 'We are checking the details.', at: '2026-11-10T03:00:00Z', delivery: 'unknown', failureReason: '发送结果待核查。', incomingMessageIds: ['msg-42-1'] })
-  const conversations = [first, second, installation, presale, pending, unsynced, failed, unknown, ...additionalBuyers, contextDemo, messageOrders, checkRejected, ...notices]
+  const cancellationConversations = sellerCancellationSamples.map(sample => {
+    const conversation = makeBuyer(sample.index, sample.subject, sample.body, sample.translation, sample.orderId)
+    conversation.assignee = '客服01'
+    conversation.updatedAt = exampleMessageAt
+    conversation.messages[0]!.at = exampleMessageAt
+    conversation.stage = 'inSale'
+    conversation.tags = ['cancellation']
+    return conversation
+  })
+  const conversations = [first, second, installation, presale, pending, unsynced, failed, unknown, ...additionalBuyers, contextDemo, messageOrders, checkRejected, ...cancellationConversations, ...notices]
   // 只在样例已明确本次涉及的具体商品行时附上 SKU，供恢复自动分配。保留历史指派，不补造当时日志。
   snapshotConversationSkus(first, ['DEMO-BP-01'], false)
   snapshotConversationSkus(second, ['DEMO-DH-02'], false)

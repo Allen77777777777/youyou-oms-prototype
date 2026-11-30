@@ -12,7 +12,7 @@ import MultiFilter from '@/组件/筛选/多选筛选.vue'
 import FieldSearch from '@/组件/筛选/字段搜索.vue'
 import DateRange from '@/组件/筛选/时间范围.vue'
 import { 校验字段搜索, 校验时间范围, type 搜索字段 } from '@/组件/筛选/筛选工具'
-import { addNote, blockedReason, cancellationOperationEntries, cancelKey, cancelTimeZone, createFilters, filterCancellations, formatCancelTime, inQueue, shopOptions, stateNames, statusNames, activityNames, partyNames, refundStatusNames, submitCancellation, type CancelAction, type CancelRecord } from './模型'
+import { addNote, blockedReason, cancellationOperationEntries, cancellationRequesterLabel, cancelKey, cancelTimeZone, createFilters, filterCancellations, formatCancelTime, inQueue, shopOptions, stateNames, statusNames, activityNames, partyNames, refundStatusNames, submitCancellation, type CancelAction, type CancelRecord } from './模型'
 import OperationLogs from '@/组件/客服日志/日志列表.vue'
 import { cancellationSession as session } from './会话'
 import { cancellationAnnotation as annotation } from './标注'
@@ -24,7 +24,7 @@ import type { TicketSource } from '../工单管理/会话'
 import CopyNumber from '@/组件/单号复制.vue'
 import { 共享订单 } from '../订单处理/演示会话'
 import { 仓库会话单据 } from '../仓配管理/仓配会话'
-import { resolveCancellationOrder, resolveCancellationOutbound } from './关联导航'
+import { cancellationListPath, resolveCancellationOrder, resolveCancellationOutbound } from './关联导航'
 import type { CancelOutboundContext } from './模型'
 
 const router = useRouter(), route = useRoute()
@@ -32,7 +32,7 @@ function ticketSource(row: CancelRecord): TicketSource {
   return { kind: 'cancel', id: row.cancelId, shopId: row.shopId, shopName: row.shop, summary: row.products[0]?.title || row.orderId }
 }
 const draft = reactive(createFilters()), applied = reactive(createFilters()), queue = ref('all'), page = ref(1), size = ref(20), error = ref('')
-const fields: 搜索字段[] = [{ value: 'cancelId', label: 'CancelID' }, { value: 'orderId', label: '平台订单号' }, { value: 'buyer', label: '买家ID' }, { value: 'sku', label: 'SKU' }]
+const fields: 搜索字段[] = [{ value: 'cancelId', label: 'Cancel ID' }, { value: 'orderId', label: '平台订单号' }, { value: 'buyer', label: '买家ID' }, { value: 'sku', label: 'SKU' }]
 const onlyMine = ref(false)
 const queues = [{ id: 'all', label: '全部' }, { id: 'pending', label: '待响应' }, { id: 'processing', label: '处理中' }, { id: 'closed', label: '已关闭' }]
 const stateOptions = computed(() => Object.entries(stateNames).map(([value, label]) => ({ value, label })))
@@ -81,13 +81,13 @@ function openDetail(r: CancelRecord) {
   detailKey.value = cancelKey(r); note.value = ''; detailError.value = ''
 }
 watch(() => route.fullPath, () => {
-  if (route.path !== '/oms/ebay-service/cancellations') return
+  if (route.path !== cancellationListPath) return
   sourceError.value = ''
   detailKey.value = ''
   if (!('cancelId' in route.query || 'shopId' in route.query)) return
   const matches = session.records.filter(row => row.shopId === route.query.shopId && row.cancelId === route.query.cancelId)
   if (matches.length === 1) openDetail(matches[0]!)
-  else sourceError.value = '未找到唯一对应的取消申请，请核对店铺和CancelID'
+  else sourceError.value = '未找到唯一对应的取消申请，请核对店铺和 Cancel ID'
 }, { immediate: true })
 function openOrder(r: CancelRecord) {
   const order = resolveCancellationOrder(r, 共享订单.value)
@@ -110,7 +110,7 @@ function exportRows() {
   const data = selected.value.length ? results.value.filter(r => selected.value.includes(cancelKey(r))) : results.value
   if (!data.length) return void ElMessage.warning('当前没有可导出的申请')
   const cell = (v: unknown) => `"${String(v ?? '').replace(/^[=+@\-]/, "'$&").replace(/"/g, '""')}"`
-  const csv = '\uFEFF' + [['CancelID', '店铺ID', '店铺', '平台订单号', '买家ID', '发起人', '处理人', '平台处理状态', '平台处理状态原值', '处理结果摘要', '退款状态', '申请时间', '显示时区', '数据性质'], ...data.map(r => [r.cancelId, r.shopId, r.shop, r.orderId, r.buyer, r.requestor === 'BUYER' ? '买家' : '卖家', handlerNames(getCancelHandlerIds(r)), stateNames[r.cancelState] || r.cancelState, r.cancelState, statusNames[r.cancelStatus] || r.cancelStatus, refundLabel(r), formatCancelTime(r.createdAt, r), cancelTimeZone(), '虚构评审数据'])].map(row => row.map(cell).join(',')).join('\r\n')
+  const csv = '\uFEFF' + [['Cancel ID', '店铺ID', '店铺', '平台订单号', '买家ID', '发起方', '处理人', '平台处理状态', '平台处理状态原值', '处理结果摘要', '退款状态', '申请时间', '显示时区', '数据性质'], ...data.map(r => [r.cancelId, r.shopId, r.shop, r.orderId, r.buyer, cancellationRequesterLabel(r.requestor), handlerNames(getCancelHandlerIds(r)), stateNames[r.cancelState] || r.cancelState, r.cancelState, statusNames[r.cancelStatus] || r.cancelStatus, refundLabel(r), formatCancelTime(r.createdAt, r), cancelTimeZone(), '虚构评审数据'])].map(row => row.map(cell).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' })); const a = document.createElement('a'); a.href = url; a.download = 'eBay取消订单申请-虚构评审数据.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 const buyerPageActive = useBuyerPageActive()
@@ -126,7 +126,7 @@ const buyerPageActive = useBuyerPageActive()
       <MultiFilter v-model="draft.handlers" :options="handlerFilterOptions" placeholder="处理人" :width="130" />
       <MultiFilter v-model="draft.shops" :options="shopOptions" placeholder="店铺" :width="154" />
       <MultiFilter v-model="draft.states" :options="stateOptions" placeholder="平台处理状态" :width="155" />
-      <ElSelect v-model="draft.requestor" clearable placeholder="发起人" aria-label="取消申请发起人" style="width:125px"><ElOption value="BUYER" label="买家发起" /><ElOption value="SELLER" label="卖家发起" /></ElSelect>
+      <ElSelect v-model="draft.requestor" clearable placeholder="发起方" aria-label="取消申请发起方" style="width:125px"><ElOption value="BUYER" label="买家发起" /><ElOption value="SELLER" label="卖家发起" /></ElSelect>
       <span class="field-label">申请时间</span><DateRange v-model="draft.dates" precision="date" :width="248" aria-prefix="取消申请" :shortcuts-enabled="false" hint="按北京时间的申请日期筛选，包含起止日" />
       <FieldSearch v-model="draft.query" v-model:field="draft.field" v-model:mode="draft.mode" :fields="fields" aria-prefix="取消申请" :width="374" @search="query" />
       <ElButton type="primary" :icon="Search" @click="query">查询</ElButton><ElButton @click="reset">重置</ElButton>
@@ -144,9 +144,10 @@ const buyerPageActive = useBuyerPageActive()
     </div>
     <ElTable ref="table" v-prototype="annotation('table')" :data="rows" :row-key="cancelKey" border height="calc(100vh - 290px)" class="cancel-table" @selection-change="selected = $event.map((r: CancelRecord) => cancelKey(r))">
       <ElTableColumn type="selection" width="44" />
-      <ElTableColumn label="CancelID" min-width="170"><template #default="{ row }"><button class="link" @click="openDetail(row as CancelRecord)">{{ row.cancelId }}</button><div class="subline">{{ row.orderId }}</div><div class="subline">{{ row.shop }} · {{ row.site }}</div></template></ElTableColumn>
+      <ElTableColumn label="Cancel ID" min-width="170"><template #default="{ row }"><button class="link" @click="openDetail(row as CancelRecord)">{{ row.cancelId }}</button><div class="subline">{{ row.orderId }}</div><div class="subline">{{ row.shop }} · {{ row.site }}</div></template></ElTableColumn>
       <ElTableColumn label="商品信息" min-width="170"><template #default="{ row }"><div class="product-title">{{ row.products[0]?.title || '—' }}</div><div v-if="row.products[0]" class="subline">{{ row.products[0].sku }} × {{ row.products[0].quantity }}</div><button v-if="row.products.length > 1" class="link subline" @click="openDetail(row as CancelRecord)">共 {{ row.products.length }} 种商品</button></template></ElTableColumn>
-      <ElTableColumn label="买家 / 取消原因" min-width="145"><template #default="{ row }"><div><BuyerLink :shop-id="row.shopId" :buyer-id="row.buyer" /></div><div class="subline"><ElTooltip :disabled="!row.reasonCode?.trim()" :content="row.reasonCode || ''"><span>{{ cancelReasonLabel(row.reasonCode) }}</span></ElTooltip></div><ElTag size="small" :type="row.requestor === 'SELLER' ? 'info' : 'primary'" effect="plain">{{ row.requestor === 'BUYER' ? '买家发起' : '卖家发起' }}</ElTag></template></ElTableColumn>
+      <ElTableColumn label="买家 / 取消原因" min-width="145"><template #default="{ row }"><div><BuyerLink :shop-id="row.shopId" :buyer-id="row.buyer" /></div><div class="subline"><ElTooltip :disabled="!row.reasonCode?.trim()" :content="row.reasonCode || ''"><span>{{ cancelReasonLabel(row.reasonCode) }}</span></ElTooltip></div></template></ElTableColumn>
+      <ElTableColumn label="发起方" width="88"><template #header><span v-prototype="annotation('sellerInitiated')">发起方</span></template><template #default="{ row }"><ElTag size="small" :type="row.requestor === 'SELLER' ? 'info' : 'primary'" effect="plain">{{ cancellationRequesterLabel(row.requestor) }}</ElTag></template></ElTableColumn>
       <ElTableColumn label="平台处理状态" min-width="145"><template #default="{ row }"><ElTooltip :content="row.cancelState" placement="top"><ElTag :type="stateTone(row as CancelRecord)" size="small">{{ stateNames[row.cancelState] || '状态待核实' }}</ElTag></ElTooltip><ElTooltip :content="row.cancelStatus" placement="top"><div class="subline">{{ statusNames[row.cancelStatus] || '处理结果待核实' }}</div></ElTooltip><div v-if="row.refundStatus" class="subline">退款：{{ refundLabel(row as CancelRecord) }}</div></template></ElTableColumn>
       <ElTableColumn label="订单 / 履约状态" min-width="155"><template #default="{ row }"><div>平台：{{ orderState(row as CancelRecord) }}</div><div class="subline">OMS：{{ row.omsStatus || '—' }}</div><div class="subline">已出库 {{ row.shipped === null ? '待核实' : `${row.shipped} 件` }}</div><div class="subline" :class="{ warning: row.activeWarehouse !== false }">{{ row.activeWarehouse === null ? '仓库执行待核实' : row.activeWarehouse ? '仓库执行未结束' : '无未结束仓库执行' }}</div></template></ElTableColumn>
       <ElTableColumn label="申请时间 / 响应期限" min-width="184"><template #default="{ row }"><div>{{ formatCancelTime(row.createdAt, row as CancelRecord) }}</div><div class="subline">截止 {{ formatCancelTime(row.dueAt, row as CancelRecord) }}</div></template></ElTableColumn>
@@ -173,12 +174,12 @@ const buyerPageActive = useBuyerPageActive()
       </template>
       <template v-if="detail">
         <div v-prototype="annotation('detail')" class="detail-content">
-          <div class="detail-heading"><div><div class="detail-id"><span>CancelID</span><strong><CopyNumber :value="detail.cancelId" label="CancelID" /></strong></div><p class="muted">{{ detail.shop }} · {{ detail.site }} · <BuyerLink :shop-id="detail.shopId" :buyer-id="detail.buyer" /></p></div><div class="detail-heading-status"><ElTooltip :content="detail.cancelState"><ElTag :type="stateTone(detail)">{{ stateNames[detail.cancelState] || '状态待核实' }}</ElTag></ElTooltip><div class="subline">{{ statusNames[detail.cancelStatus] || '处理结果待核实' }}</div></div></div>
+          <div class="detail-heading"><div><div class="detail-id"><span>Cancel ID</span><strong><CopyNumber :value="detail.cancelId" label="Cancel ID" /></strong></div><p class="muted">{{ detail.shop }} · {{ detail.site }} · <BuyerLink :shop-id="detail.shopId" :buyer-id="detail.buyer" /></p></div><div class="detail-heading-status"><ElTooltip :content="detail.cancelState"><ElTag :type="stateTone(detail)">{{ stateNames[detail.cancelState] || '状态待核实' }}</ElTag></ElTooltip><div class="subline">{{ statusNames[detail.cancelStatus] || '处理结果待核实' }}</div></div></div>
           <div class="detail-meta"><span>处理人 {{ handlerNames(getCancelHandlerIds(detail)) }}</span><span>{{ detail.site }}</span><span>最近刷新 {{ formatCancelTime(detail.lastSyncedAt, detail) }}</span></div>
           <p v-if="internalHint(detail)" class="business-hint" role="status">{{ internalHint(detail) }}</p>
           <div class="detail-workspace">
             <main class="detail-main">
-              <section class="detail-panel application-panel"><h3>申请与退款</h3><dl class="detail-grid"><dt>发起人</dt><dd>{{ detail.requestor === 'BUYER' ? '买家' : '卖家' }}</dd><dt v-prototype="annotation('reason')">取消原因</dt><dd><ElTooltip :disabled="!detail.reasonCode?.trim()" :content="detail.reasonCode || ''"><span>{{ cancelReasonLabel(detail.reasonCode) }}</span></ElTooltip></dd><dt>申请时间</dt><dd>{{ formatCancelTime(detail.createdAt, detail) }}</dd><dt>响应期限</dt><dd>{{ formatCancelTime(detail.dueAt, detail) }}</dd><dt>退款状态</dt><dd><ElTooltip :disabled="!detail.refundStatus" :content="detail.refundStatus"><span>{{ refundLabel(detail) }}</span></ElTooltip></dd><dt>实际退款金额</dt><dd>{{ money(detail.actualRefundAmount, detail.actualRefundCurrency) }}</dd><dt>退款时间</dt><dd>{{ formatCancelTime(detail.refundIssuedAt, detail) }}</dd><dt>平台处理结果</dt><dd><ElTooltip :content="detail.cancelStatus"><span>{{ statusNames[detail.cancelStatus] || '处理结果待核实' }}</span></ElTooltip></dd></dl></section>
+              <section class="detail-panel application-panel"><h3>申请与退款</h3><dl class="detail-grid"><dt>发起方</dt><dd>{{ cancellationRequesterLabel(detail.requestor) }}</dd><dt v-prototype="annotation('reason')">取消原因</dt><dd><ElTooltip :disabled="!detail.reasonCode?.trim()" :content="detail.reasonCode || ''"><span>{{ cancelReasonLabel(detail.reasonCode) }}</span></ElTooltip></dd><dt>申请时间</dt><dd>{{ formatCancelTime(detail.createdAt, detail) }}</dd><dt>响应期限</dt><dd>{{ formatCancelTime(detail.dueAt, detail) }}</dd><dt>退款状态</dt><dd><ElTooltip :disabled="!detail.refundStatus" :content="detail.refundStatus"><span>{{ refundLabel(detail) }}</span></ElTooltip></dd><dt>实际退款金额</dt><dd>{{ money(detail.actualRefundAmount, detail.actualRefundCurrency) }}</dd><dt>退款时间</dt><dd>{{ formatCancelTime(detail.refundIssuedAt, detail) }}</dd><dt>平台处理结果</dt><dd><ElTooltip :content="detail.cancelStatus"><span>{{ statusNames[detail.cancelStatus] || '处理结果待核实' }}</span></ElTooltip></dd></dl></section>
               <section v-prototype="annotation('order-context')" class="detail-panel order-context"><h3>订单信息</h3><dl class="detail-grid"><dt>OMS订单号</dt><dd><CopyNumber :value="detail.systemOrderNo" label="OMS订单号"><button v-if="linkedOrder" class="link" type="button" @click="openOrder(detail)">{{ detail.systemOrderNo }}</button><span v-else>{{ detail.systemOrderNo || '—' }}</span></CopyNumber></dd><dt>平台订单号</dt><dd><CopyNumber :value="detail.orderId" label="平台订单号" /></dd><dt>平台订单状态</dt><dd><ElTooltip :disabled="!detail.platformOrderStatus" :content="detail.platformOrderStatus || ''"><span>{{ orderState(detail) }}</span></ElTooltip></dd><dt>OMS订单状态</dt><dd>{{ detail.omsStatus || '—' }}</dd><dt>订单金额</dt><dd>{{ money(detail.amount, detail.currency) }}</dd><dt>实际出库数量</dt><dd>{{ detail.shipped === null ? '待核实' : `${detail.shipped} 件` }}</dd></dl>
                 <div class="fulfillment-check"><span>平台取消资格 <b :class="{ warning: detail.eligibility !== true }">{{ detail.eligibility === null ? '待核实' : detail.eligibility ? '符合' : '不符合' }}</b></span><span>仓库执行 <b :class="{ warning: detail.activeWarehouse !== false }">{{ detail.activeWarehouse === null ? '待核实' : detail.activeWarehouse ? '存在未结束执行' : '无未结束执行' }}</b></span></div>
                 <p v-if="canRespond(detail) && blockedReason(detail, 'approve') && !internalHint(detail)" class="business-hint">{{ blockedReason(detail, 'approve') }}</p>
@@ -189,7 +190,7 @@ const buyerPageActive = useBuyerPageActive()
             <aside class="detail-aside">
               <section v-prototype="annotation('platform-history')" class="detail-panel"><h3>平台处理过程</h3><ol v-if="detail.activityHistories.length" class="history platform-history"><li v-for="(event, i) in detail.activityHistories" :key="i"><div class="history-event"><ElTooltip :content="activityHint(event.activityParty, event.activityType)"><strong>{{ activityNames[event.activityType] || '平台事件待核实' }}</strong></ElTooltip><span class="actor">{{ partyLabel(event.activityParty, event.activityType) }}</span></div><time>{{ formatCancelTime(event.actionDate, detail) }}</time><p v-if="event.stateFrom || event.stateTo" class="history-transition">{{ event.stateFrom ? stateNames[event.stateFrom] || event.stateFrom : '—' }} <span>→</span> {{ event.stateTo ? stateNames[event.stateTo] || event.stateTo : '—' }}</p></li></ol><div v-else class="empty-inline">暂无平台处理过程</div></section>
               <section v-prototype="annotation('buyer-mail')" class="detail-panel buyer-mail-panel">
-                <BuyerMail :key="cancelKey(detail)" :shop-id="detail.shopId" :buyer-id="detail.buyer"
+                <BuyerMail :key="cancelKey(detail)" :shop-id="detail.shopId" :buyer-id="detail.buyer" :cancellation-source="detail.sellerCancellationSource"
                   :application="{ kind: 'cancel', applicationId: detail.cancelId, shopName: detail.shop, orderNo: detail.orderId, recipient: detail.mailRecipient, systemSkus: getCancelSystemSkus(detail) }" />
               </section>
               <section v-prototype="annotation('notes')" class="detail-panel internal-notes-panel"><h3>内部备注</h3><ElInput v-model="note" type="textarea" :rows="3" maxlength="500" show-word-limit placeholder="添加内部跟进记录，不发送给买家" aria-label="取消申请内部备注" /><div class="note-actions"><ElButton @click="saveNote">添加备注</ElButton></div><p v-if="detailError" role="alert" class="cancel-error">{{ detailError }}</p><div v-for="(n, i) in detail.notes" :key="i" class="note-row"><p>{{ typeof n === 'string' ? n : n.text }}</p><small>操作人：{{ typeof n === 'string' ? '未记录' : n.author?.trim() || '未记录' }} · 时间：{{ typeof n === 'string' ? '未记录' : noteTime(n.at, detail) }}</small></div></section>

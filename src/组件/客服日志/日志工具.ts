@@ -13,7 +13,7 @@ export interface CustomerServiceLog {
 let sequence = 0
 export function createCustomerServiceLog(
   operator: string, action: string, content: string, result = '已记录', at = new Date().toISOString(),
-): CustomerServiceLog {
+): CustomerServiceLog & { id: string } {
   return { id: `service-log-${Date.now()}-${++sequence}`, at, operator: operator.trim() || undefined, action, content, result }
 }
 

@@ -37,11 +37,16 @@ rules.rating!.push('2026-11-13 紧凑布局方案：好中差快捷分类与待�
 rules.queues!.push('2026-11-13 紧凑布局方案：待办视图与好中差快捷分类同行分组，空间不足按组换行；批量处理、原因分类和导出集中在工具栏操作区。好中差数量暂不使用当前类型和待办队列，待办数量包含当前类型；待处理与待回复可重叠，不能相加。快捷操作仍不应用未提交的查询草稿。')
 rules.buyer!.push('PRD V0.14：待好评表示尚无可信成功事实，包含提交失败；已好评以成功事实为准。队列不是四个互斥平台状态，资格失效不等于已成功。当前原型仅模拟明确成功／失败，完整在途、待核查、服务端资格及可靠保存仍待接入。')
 rules.table!.push('2026-11-13 展示修订：右侧固定操作列的表头与其他表头使用相同底色，保留固定定位及表格内部横向滚动，不改变操作资格。')
+const removalRule = '同一买家评价由差评改成有效好评或整条差评撤回时，在列表和详情显示「该差评已移除」及已知原因。仅正文移除时保留差评评分，独立显示正文状态。前后评分及平台状态取自虚构样例，真实 eBay 回包及不同评价 ID 的替换关系待联调。'
+rules.table!.push(removalRule)
+rules.detail!.push(removalRule, '买家改评已确认时，评价详情显示「修改前」与「修改后」。修改前读取可信历史正文，缺失显示「未留存原评价正文」。前后两版分别遵循平台正文可见性；列表继续展示当前内容与已有状态。')
+rules.export!.push('导出包含确认的差评移除结果和原因。仅移除正文的记录继续导出差评评分及正文状态。已移除的原文及译文不返回到页面、正文搜索和导出。')
 export function reviewAnnotation(id: string, title: string): 原型标注 {
   const anchor = `oms.ebay-reviews.${id}`, content = rules[id] ?? rules.overview!
+  const includesRemoval = ['table', 'detail', 'export'].includes(id)
   return { id: anchor, 锚点: anchor, 标题: title, 分类: id === 'overview' ? '页面' : '交互', 说明: content[0]!, 交互规则: content,
-    路由: '/oms/ebay-service/reviews', 版本: id === 'operationLogs' ? '日志排版 0.2 / 2026-11-05' : id === 'detail' ? '0.15 / 2026-11-13' : ['filters', 'rating', 'queues', 'table', 'buyer', 'awaitingShipping'].includes(id) ? '0.14 / 2026-11-13' : '0.12 / 2026-11-09', 状态: '待评审', 事实等级: '合理假设',
-    prd引用: ['PRD/eBay客服时间通用规范.md', 'PRD/eBay评价功能PRD.md', ...(['reply', 'buyer'].includes(id) ? ['PRD/消息模板管理功能PRD.md'] : []), ...(id === 'filters' ? ['PRD/列表筛选组件规范.md'] : []), ...(id === 'operationLogs' ? ['PRD/eBay客服操作日志通用规范.md'] : [])],
+    路由: '/oms/ebay-service/reviews', 版本: includesRemoval ? '0.16 / 2026-11-24' : id === 'operationLogs' ? '日志排版 0.2 / 2026-11-05' : ['filters', 'rating', 'queues', 'buyer', 'awaitingShipping'].includes(id) ? '0.14 / 2026-11-13' : '0.12 / 2026-11-09', 状态: '待评审', 事实等级: '合理假设',
+    prd引用: ['PRD/eBay客服时间通用规范.md', 'PRD/eBay评价功能PRD.md', ...(includesRemoval ? ['PRD/eBay评价功能PRD.md 第2.6节'] : []), ...(['reply', 'buyer'].includes(id) ? ['PRD/消息模板管理功能PRD.md'] : []), ...(id === 'filters' ? ['PRD/列表筛选组件规范.md'] : []), ...(id === 'operationLogs' ? ['PRD/eBay客服操作日志通用规范.md'] : [])],
     数据来源: ['本地虚构评价及少量已核对身份的站内信样例。', '参考通途ERP帮助： https://help.tongtool.com/service.html?id=356&page=1&groupId=2；功能借鉴不等于平台能力或优优业务规则已确认。'], 权限与审计: ['新操作使用当前有效体验身份；历史来源照实展示，缺人不补造。服务端权限、真实身份与持久审计未接入。'],
     验收要点: ['筛选、详情、关闭丢弃、一次回复、内部跟进、留评资格、统计下钻与标注；实际验收以本轮记录为准。'] }
 }

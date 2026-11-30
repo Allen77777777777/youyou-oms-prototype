@@ -49,6 +49,11 @@ async function 更多菜单(行: DOMWrapper<Element>, command: 'copy' | 'logs' |
 }
 function 当前会话() { return 读取规则草稿(router.currentRoute.value.meta.ruleEditorMode as 规则编辑模式, String(router.currentRoute.value.params.sessionId))! }
 function 页签标题(page: VueWrapper) { return page.findAll('.页签项 > span').map(项 => 项.text()) }
+function 可选条件(page: VueWrapper, 名称: string) {
+  const label = page.findAll('.可选分组 .el-checkbox').find(item => item.text() === 名称)
+  if (!label) throw new Error(`未找到可选条件：${名称}`)
+  return label.get<HTMLInputElement>('input[type="checkbox"]')
+}
 
 beforeEach(() => {
   恢复()
@@ -85,6 +90,52 @@ describe('规则编辑应用内页签', () => {
     expect(页签标题(page)).toEqual(['订单规则'])
     expect(读取规则草稿(session.mode, session.id)).toBeUndefined()
     expect(业务页签关闭请求.value).toEqual({ path, returnTo: 列表路径 })
+  })
+
+  it('投保新建默认无条件，选用金额时校验严格门槛与币种并返回对应分类', async () => {
+    const page = await 打开()
+    await router.push(列表路径 + '?type=insurance'); await 稳定()
+    expect(page.get('[role="tab"][aria-selected="true"]').text()).toBe('投保规则')
+    await 按钮(page, '新增规则').trigger('click'); await 稳定()
+    await page.get('input[aria-label="规则名称"]').setValue('英镑包裹')
+    expect(当前会话().draft.conditions).toEqual([])
+    expect(可选条件(page, '包裹商品金额').element.checked).toBe(false)
+    await 按钮(page, '保存规则').trigger('click'); await 稳定()
+    expect(page.get('[role="alert"]').text()).toContain('完整条件')
+    await 可选条件(page, '包裹商品金额').setValue(true)
+    await page.get('input[aria-label="包裹商品金额门槛"]').setValue('85.50000123')
+    await 按钮(page, '保存规则').trigger('click'); await 稳定()
+    expect(page.get('[role="alert"]').text()).toContain('币种')
+    const currency = page.findAllComponents(ElSelect).find(field => field.find('[aria-label="投保门槛币种"]').exists())!
+    currency.vm.$emit('update:modelValue', 'GBP')
+    await 稳定(); await 按钮(page, '保存规则').trigger('click'); await 稳定()
+    expect(共享规则.value.find(rule => rule.name === '英镑包裹')).toMatchObject({
+      type: '投保规则', enabled: false, action: '本包裹需要投保',
+      conditions: [{ field: 'packageGoodsAmount', operator: '大于', value: '85.50000123', currency: 'GBP' }],
+    })
+    expect(page.get('[role="tab"][aria-selected="true"]').text()).toBe('投保规则')
+  })
+
+  it('投保金额可取消勾选或删除，可单独保存本包平台和仓库 SKU 条件', async () => {
+    const page = await 打开()
+    await router.push(列表路径 + '?type=insurance'); await 稳定()
+    await 按钮(page, '新增规则').trigger('click'); await 稳定()
+    await page.get('input[aria-label="规则名称"]').setValue('按货品投保')
+    await 可选条件(page, '包裹商品金额').setValue(true)
+    await 可选条件(page, '平台SKU').setValue(true)
+    await page.get('textarea[placeholder="每行输入一个平台SKU"]').setValue('P-A\nP-B')
+    await 可选条件(page, '包裹商品金额').setValue(false)
+    expect(当前会话().draft.conditions.map(row => row.field)).toEqual(['platformSku'])
+    await 可选条件(page, '包裹商品金额').setValue(true)
+    await page.get('button[aria-label="删除第2项条件"]').trigger('click')
+    expect(可选条件(page, '包裹商品金额').element.checked).toBe(false)
+    await 可选条件(page, '仓库SKU').setValue(true)
+    await page.get('textarea[placeholder="每行输入一个仓库SKU"]').setValue('W-A')
+    await 按钮(page, '保存规则').trigger('click'); await 稳定()
+    expect(共享规则.value.find(rule => rule.name === '按货品投保')?.conditions).toEqual([
+      { field: 'platformSku', operator: '等于', value: 'P-A\nP-B' },
+      { field: 'warehouseSku', operator: '等于', value: 'W-A' },
+    ])
   })
 
   it('复制启用规则保存为新 ID 的停用规则，来源不变且保存后关闭复制页签', async () => {

@@ -17,7 +17,11 @@ const 关键词 = ref('')
 const 搜索结果 = computed(() => {
   const 值 = 关键词.value.trim().toLocaleLowerCase()
   if (!值) return []
-  return 获取全部页面菜单().filter((菜单) => 菜单.标题.toLocaleLowerCase().includes(值)).slice(0, 12)
+  const 菜单项 = 获取全部页面菜单()
+  const 规则入口 = 菜单项.find(项 => 项.id === 'oms-order-rules')
+  const 投保入口 = 规则入口 && { ...规则入口, id: 'oms-insurance-rules', 标题: '投保规则', 路径: 规则入口.路径 + '?type=insurance' }
+  const 可搜索项 = 投保入口 ? [...菜单项, 投保入口] : 菜单项
+  return 可搜索项.filter(菜单 => 菜单.标题.toLocaleLowerCase().includes(值)).slice(0, 12)
 })
 
 function 切换全屏() {

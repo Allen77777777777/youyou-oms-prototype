@@ -2,7 +2,8 @@ import { computed, reactive, ref } from 'vue'
 import { reviewShops, reviewOwners } from '../eBay评价/数据'
 import { 中台平台站点资料, 站点选择值 } from '../订单规则/规则基础选项'
 import { mailTagDefinitions } from '../eBay站内信/设置模型'
-import { priorityOptions } from '../eBay站内信/邮箱模型'
+import { mailStageOptions } from '../eBay站内信/邮箱模型'
+import type { MailStage } from '../eBay站内信/类型'
 import { templateSession, renderReplyTemplate, validateTemplate } from '../消息模板管理/模型'
 import { feedbackTemplateSession, validateFeedbackTemplate } from '../消息模板管理/评价模板模型'
 import { 注册业务页签清理, 注销业务页签清理 } from '@/布局/页签操作'
@@ -19,7 +20,7 @@ export type ConditionField = 'shop' | 'site' | 'systemSku' | 'platformSku' | 'fu
 export type TriggerEvent = 'incoming' | 'paid' | 'shipped' | 'positive' | 'delivered' | 'dispute' | 'unpaidOrder' | 'paidBeforeShipment' | 'orderOutbound'
 export type EditorMode = 'new' | 'edit' | 'copy'
 export interface RuleCondition { field: ConditionField; operator: 'eq' | 'neq' | 'range'; values: string[]; amountRange?: 规则范围 }
-export interface AssignmentAction { assign: boolean; assignee: string; status: boolean; workStatus: 'pending' | 'processed'; tag: boolean; tagIds: string[]; prioritize: boolean; priority: 'urgent' | 'high' | 'normal' | 'low' }
+export interface AssignmentAction { assign: boolean; assignee: string; status: boolean; workStatus: 'pending' | 'processed'; tag: boolean; tagIds: string[]; setStage: boolean; stage: MailStage | '' }
 export interface MessageDedup { enabled: boolean; days: number }
 export interface ServiceRule {
   id: string; type: ServiceRuleType; name: string; enabled: boolean; order: number; version: number; updatedAt: string; note: string
@@ -31,7 +32,7 @@ export interface EditorSession { key: string; id: string; mode: EditorMode; draf
 export const ruleListPath = '/oms/ebay-service/automation-rules'
 export const maximumRulePriority = 999999
 export const ruleTypes: Array<{ value: ServiceRuleType; label: string; description: string }> = [
-  { value: 'assignment', label: '站内信规则', description: '按条件分配客服，并设置处理状态、标签和优先级' },
+  { value: 'assignment', label: '站内信规则', description: '按条件分配客服，并设置处理状态、标签和阶段' },
   { value: 'feedback', label: '自动好评规则', description: '在指定时机为符合条件的交易提交买家好评' },
   { value: 'message', label: '自动发信规则', description: '在订单或沟通的关键节点，按模板向买家发送站内信' },
   { value: 'autoReply', label: '自动回复规则', description: '休息时段收到买家来信时，按模板回复当前会话' },
@@ -54,7 +55,7 @@ export function conditionOptions(field: ConditionField) { return field === 'shop
 export function createRuleCondition(field: ConditionField): RuleCondition {
   return field === 'orderAmount' ? { field, operator: 'range', values: [], amountRange: { value: '', upperValue: '', lowerEnabled: false, upperEnabled: false, lowerInclusive: true, upperInclusive: true, currency: '' } } : { field, operator: 'eq', values: [] }
 }
-export { mailTagDefinitions, priorityOptions }
+export { mailTagDefinitions, mailStageOptions }
 export function clone<T>(value: T): T { return JSON.parse(JSON.stringify(value)) as T }
 export function timestamp() { return new Date().toISOString() }
 export const formatRuleTime = 格式化北京时间
@@ -101,14 +102,14 @@ export function templateError(rule: Pick<ServiceRule, 'type' | 'templateId'>): s
   return validateTemplate(source, source.id)
 }
 export function defaultRule(type: ServiceRuleType): ServiceRule {
-  return { id: '', type, name: '', enabled: false, order: type === 'autoReply' ? 0 : 10, version: 1, updatedAt: '', note: '', trigger: typeTriggers[type][0]!, timing: 'immediate', delay: 1, delayUnit: 'hour', conditions: type === 'autoReply' ? [] : [{ field: 'shop', operator: 'eq', values: [] }], assignment: { assign: false, assignee: '', status: false, workStatus: 'pending', tag: false, tagIds: [], prioritize: false, priority: 'normal' }, templateId: '', ...(type === 'message' ? { messageDedup: { enabled: false, days: 1 } } : {}), ...(type === 'autoReply' ? { autoReply: defaultAutoReplyConfig() } : {}) }
+  return { id: '', type, name: '', enabled: false, order: type === 'autoReply' ? 0 : 10, version: 1, updatedAt: '', note: '', trigger: typeTriggers[type][0]!, timing: 'immediate', delay: 1, delayUnit: 'hour', conditions: type === 'autoReply' ? [] : [{ field: 'shop', operator: 'eq', values: [] }], assignment: { assign: false, assignee: '', status: false, workStatus: 'pending', tag: false, tagIds: [], setStage: false, stage: '' }, templateId: '', ...(type === 'message' ? { messageDedup: { enabled: false, days: 1 } } : {}), ...(type === 'autoReply' ? { autoReply: defaultAutoReplyConfig() } : {}) }
 }
 function initialRules(): ServiceRule[] {
   const make = (type: ServiceRuleType, name: string, index: number, patch: Partial<ServiceRule>): ServiceRule => ({ ...defaultRule(type), id: `AUTO-DEMO-${index}`, name, order: index * 10, updatedAt: '2026-10-29T01:30:00.000Z', conditions: [{ field: 'shop', operator: 'eq', values: ['shop-us'] }], ...patch })
   return [
-    make('assignment', '美国店铺来信分配', 1, { assignment: { assign: true, assignee: '客服01', status: true, workStatus: 'pending', tag: false, tagIds: [], prioritize: false, priority: 'normal' } }),
-    make('assignment', '家居商品咨询优先跟进', 2, { conditions: [{ field: 'systemSku', operator: 'eq', values: ['DEMO-HOME-001', 'DEMO-HOME-002'] }], assignment: { assign: true, assignee: '客服02', status: true, workStatus: 'pending', tag: true, tagIds: ['fitment'], prioritize: true, priority: 'high' } }),
-    make('assignment', '英国店铺来信分配', 3, { conditions: [{ field: 'shop', operator: 'eq', values: ['shop-uk'] }], assignment: { assign: true, assignee: '客服03', status: false, workStatus: 'pending', tag: false, tagIds: [], prioritize: false, priority: 'normal' } }),
+    make('assignment', '美国店铺来信分配', 1, { assignment: { assign: true, assignee: '客服01', status: true, workStatus: 'pending', tag: false, tagIds: [], setStage: false, stage: '' } }),
+    make('assignment', '家居商品售前咨询', 2, { conditions: [{ field: 'systemSku', operator: 'eq', values: ['DEMO-HOME-001', 'DEMO-HOME-002'] }], assignment: { assign: true, assignee: '客服02', status: true, workStatus: 'pending', tag: true, tagIds: ['fitment'], setStage: true, stage: 'preSale' } }),
+    make('assignment', '英国店铺来信分配', 3, { conditions: [{ field: 'shop', operator: 'eq', values: ['shop-uk'] }], assignment: { assign: true, assignee: '客服03', status: false, workStatus: 'pending', tag: false, tagIds: [], setStage: false, stage: '' } }),
     make('feedback', '付款后感谢买家', 4, { trigger: 'paid', templateId: 'buyer-thanks' }),
     make('feedback', '发货后自动好评', 5, { trigger: 'shipped', timing: 'delayed', delay: 1, delayUnit: 'day', templateId: 'buyer-smooth' }),
     make('feedback', '收到好评后回赠好评', 6, { trigger: 'positive', templateId: 'buyer-return', conditions: [{ field: 'shop', operator: 'eq', values: ['shop-us', 'shop-uk'] }] }),
@@ -143,7 +144,7 @@ export function actionSummary(rule: ServiceRule): string[] {
     return actions
   }
   const action = rule.assignment
-  return [action.assign ? `分配客服：${ownerOptions.find(item => item.value === action.assignee)?.label ?? action.assignee}` : '', action.status ? `标注：${action.workStatus === 'pending' ? '待处理' : '已处理'}` : '', action.tag ? `添加标签：${action.tagIds.map(id => mailTagDefinitions.find(item => item.id === id)?.label ?? '已失效标签').join('、')}` : '', action.prioritize ? `优先级：${priorityOptions.find(item => item.value === action.priority)?.label ?? action.priority}` : ''].filter(Boolean)
+  return [action.assign ? `分配客服：${ownerOptions.find(item => item.value === action.assignee)?.label ?? action.assignee}` : '', action.status ? `标注：${action.workStatus === 'pending' ? '待处理' : '已处理'}` : '', action.tag ? `添加标签：${action.tagIds.map(id => mailTagDefinitions.find(item => item.id === id)?.label ?? '已失效标签').join('、')}` : '', action.setStage ? `阶段：${mailStageOptions.find(item => item.value === action.stage)?.label ?? '未设置'}` : ''].filter(Boolean)
 }
 export function validateRule(rule: ServiceRule, rules: ServiceRule[] = serviceRules.value): string | undefined {
   if (!ruleTypes.some(item => item.value === rule.type)) return '请选择规则类型'
@@ -187,11 +188,11 @@ export function validateRule(rule: ServiceRule, rules: ServiceRule[] = serviceRu
   }
   if (rule.type === 'assignment') {
     const action = rule.assignment
-    if (![action.assign, action.status, action.tag, action.prioritize].some(Boolean)) return '请至少选择一项执行动作'
+    if (![action.assign, action.status, action.tag, action.setStage].some(Boolean)) return '请至少选择一项执行动作'
     if (action.assign && !ownerOptions.some(item => item.value === action.assignee)) return '请选择有效客服人员'
     if (action.status && !['pending', 'processed'].includes(action.workStatus)) return '请选择有效处理状态'
     if (action.tag && (!action.tagIds.length || action.tagIds.some(id => !mailTagDefinitions.some(item => item.id === id)))) return '请选择有效标签，已删除的标签需要重新选择'
-    if (action.prioritize && !priorityOptions.some(item => item.value === action.priority)) return '请选择有效优先级'
+    if (action.setStage && !mailStageOptions.some(item => item.value === action.stage)) return '请选择有效阶段'
     return undefined
   }
   return templateError(rule)

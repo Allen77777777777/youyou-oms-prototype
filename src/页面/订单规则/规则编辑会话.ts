@@ -28,7 +28,7 @@ export function 创建规则草稿(type: 规则类型, rules: 订单规则[], mo
   if (existing) { existing.draft.mode = '全部满足'; 初始化动作草稿(existing.draft); return existing }
   const 最大值 = rules.reduce((max, 项) => 项.type === type && Number.isInteger(项.priority) ? Math.max(max, 项.priority) : max, 0)
   const priority = Math.min(最大值 + 10, 规则优先级上限)
-  const draft: 订单规则 = source ? JSON.parse(JSON.stringify(source)) : { id: '', name: '', type, enabled: false, priority, mode: '全部满足', conditions: [{ field: 'platformCode', operator: '等于', value: 'eBay' }], action: type === '分仓规则' ? '' : 规则动作[type][0]!, version: 1, updatedAt: '', note: '' }
+  const draft: 订单规则 = source ? JSON.parse(JSON.stringify(source)) : { id: '', name: '', type, enabled: false, priority, mode: '全部满足', conditions: type === '投保规则' ? [] : [{ field: 'platformCode', operator: '等于', value: 'eBay' }], action: type === '分仓规则' ? '' : 规则动作[type][0]!, version: 1, updatedAt: '', note: '' }
   draft.mode = '全部满足'
   初始化动作草稿(draft)
   if (mode === 'copy') {

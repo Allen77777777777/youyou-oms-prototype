@@ -17,6 +17,7 @@ import { disputeKinds, caseSources, idLabels, disputeLocation, validKind, disput
 import { views, emptyFilters, matchesFilters, needsSellerHubFollowup, workFilters } from './列表视图'
 import { disputeAnnotations } from './标注'
 import { nextPaymentEvidenceDeadline as nextEvidenceDate } from './支付争议证据'
+import { canShowInquiryReship } from '../售后单管理/会话'
 
 const router = useRouter()
 const route = useRoute()
@@ -85,7 +86,7 @@ const money = (row: DisputeRecord) => row.amount?.value ? row.amount.currency + 
   </ElEmpty>
   <section v-else class="disputes-page">
     <header class="type-bar">
-      <nav v-prototype="disputeAnnotations.queues" class="issue-tabs" role="tablist" aria-label="Issue type">
+      <nav v-prototype="disputeAnnotations.queues" class="issue-tabs" role="tablist" aria-label="纠纷类型">
         <button v-for="kind in disputeKinds" :key="kind" type="button" role="tab" :aria-selected="active === kind"
           :aria-label="kindLabels[kind]" :class="{ current: active === kind }" @click="setTab(kind)">
           {{ kindLabels[kind] }}<span class="count">{{ counts[kind] }}</span>
@@ -138,7 +139,7 @@ const money = (row: DisputeRecord) => row.amount?.value ? row.amount.currency + 
         <ElTableColumn :label="amountLabels[active]" min-width="90" align="right"><template #default="{ row }"><span class="amount">{{ money(row as DisputeRecord) }}</span></template></ElTableColumn>
         <ElTableColumn label="处理人" min-width="98"><template #default="{ row }">{{ handlerNames(getDisputeHandlerIds(row as DisputeRecord)) }}</template></ElTableColumn>
         <ElTableColumn label="操作" width="100" fixed="right">
-          <template #default="{ row }"><div class="row-actions"><ElButton type="primary" link @click="open(row as DisputeRecord)">{{ row.pending ? '核查结果' : needsSellerHubFollowup(row as DisputeRecord) ? '跟进补证' : availableActions(row as DisputeRecord).length ? '处理' : '查看' }}</ElButton>
+          <template #default="{ row }"><div class="row-actions"><ElButton type="primary" link @click="open(row as DisputeRecord)">{{ row.pending ? '核查结果' : needsSellerHubFollowup(row as DisputeRecord) ? '跟进补证' : availableActions(row as DisputeRecord).length || canShowInquiryReship(row as DisputeRecord) ? '处理' : '查看' }}</ElButton>
             <TicketSourceActions compact :source="disputeTicketSource(row as DisputeRecord)" /></div></template>
         </ElTableColumn>
         <template #empty><ElEmpty description="没有匹配的记录" :image-size="62" /></template>

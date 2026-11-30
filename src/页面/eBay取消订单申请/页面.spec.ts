@@ -144,12 +144,12 @@ describe('取消申请页面', () => {
       expect(wrapper.get('.application-panel').text()).not.toContain('旧原因文案不得显示')
     }
   })
-  it('CancelID查询只有提交后生效，重置恢复列表', async () => {
-    expect(wrapper.text()).toContain('CancelID')
+  it('Cancel ID查询只有提交后生效，重置恢复列表', async () => {
+    expect(wrapper.text()).toContain('Cancel ID')
     await wrapper.get('input[aria-label="取消申请搜索内容"]').setValue('CXL-DEMO-0001')
-    expect(listRows()).toHaveLength(16)
+    expect(listRows()).toHaveLength(session.records.length)
     await click('查询'); expect(listRows()).toHaveLength(1)
-    await click('重置'); expect(listRows()).toHaveLength(16)
+    await click('重置'); expect(listRows()).toHaveLength(session.records.length)
   })
   it('平台阶段为主状态，不显示内部提交结果列或待核查队列', () => {
     const headers = wrapper.findAll('.cancel-table th').map(h => h.text())
@@ -157,14 +157,16 @@ describe('取消申请页面', () => {
     const tabs = wrapper.get('.cancel-queues').text()
     expect(tabs).toContain('待响应'); expect(tabs).not.toContain('待核查')
     const row = rowFor(session.records[0]!)
-    expect(row.findAll('td')[4]!.get('.el-tag').text()).toBe(stateNames[session.records[0]!.cancelState])
+    expect(headers).toContain('发起方')
+    expect(row.findAll('td')[headers.indexOf('发起方')]!.get('.el-tag').text()).toBe('买家发起')
+    expect(row.findAll('td')[headers.indexOf('平台处理状态')]!.get('.el-tag').text()).toBe(stateNames[session.records[0]!.cancelState])
     expect(row.text()).toContain('平台：'); expect(row.text()).toContain('OMS：')
     expect(wrapper.text()).not.toContain('北京时间'); expect(wrapper.text()).not.toContain('最近同步')
   })
   it('新增平台处理状态多选在查询后才按cancelState生效', async () => {
     const filter = wrapper.findAllComponents(MultiFilter).find(c => c.props('placeholder') === '平台处理状态')!
     filter.vm.$emit('update:modelValue', ['CLOSED']); await flushPromises()
-    expect(listRows()).toHaveLength(16)
+    expect(listRows()).toHaveLength(session.records.length)
     await click('查询'); expect(listRows()).toHaveLength(session.records.filter(r => r.cancelState === 'CLOSED').length)
     expect(listRows().every(row => row.text().includes(stateNames.CLOSED!))).toBe(true)
   })
