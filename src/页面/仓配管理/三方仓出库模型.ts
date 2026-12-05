@@ -94,6 +94,8 @@ export function 创建推单出库快照(orders: 全渠道订单[], fulfillmentN
 }
 export function 创建历史出库快照(orders: 全渠道订单[], fulfillmentNo: string): 出库快照 {
   const base = 创建推单出库快照(orders, fulfillmentNo, '')
+  // 旧仓单没有提交快照时，改址后的有效地址不能用于回填其历史收件人。
+  if (orders.some(order => order.addressHistory?.length)) base.recipient = null
   return { ...base, items: [], snapshotReliable: false, compositionReason: '尚未取得本次出库的逐商品分配', submittedAt: null, quantitySummary: { plannedQuantity: null, shippedQuantity: null, unit: null } }
 }
 

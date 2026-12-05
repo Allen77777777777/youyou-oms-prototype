@@ -142,7 +142,9 @@ describe('订单处理保留仓库事实，将截单办理入口交给三方仓�
       await 稳定()
       const toolbar = page.get('.批量操作组')
       expect(toolbar.findAll('button').map(button => button.text())).toContain('批量同步仓库状态')
+      expect(toolbar.text()).not.toContain('修改收货地址')
       expect(page.findAll('.行操作').length).toBeGreaterThan(0)
+      expect(page.findAll('.行操作 [role="menuitem"]').some(button => button.text() === '修改收货地址')).toBe(stage === '待审核')
       无截单入口(toolbar)
       page.findAll('.行操作').forEach(无截单入口)
     }

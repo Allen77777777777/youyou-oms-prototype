@@ -77,7 +77,7 @@ const 收件字段 = computed(() => [
   字段('国家 / 地区', props.order.address.countryCode), 字段('省 / 州', props.order.address.stateProvince),
   字段('城市', props.order.address.city), 字段('县 / 区', props.order.address.district),
   字段('地址行 1', props.order.address.addressLine1, true), 字段('地址行 2', props.order.address.addressLine2, true),
-  ...(props.order.address.houseNumber ? [字段('来源门牌号', props.order.address.houseNumber)] : []),
+  ...(props.order.address.houseNumber ? [字段('门牌号', props.order.address.houseNumber)] : []),
   字段('邮政编码', props.order.address.postalCode), 字段('手机', props.order.address.mobilePhone),
   字段('电话', props.order.address.telephone), 字段('邮箱', props.order.address.email),
 ])

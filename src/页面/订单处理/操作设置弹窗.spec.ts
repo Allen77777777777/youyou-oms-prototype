@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { computed, defineComponent, h, inject, provide, type Ref } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ActionSettings, { type 设置操作 } from './操作设置弹窗.vue'
+import RecipientAddressEditor from './修改收货地址弹窗.vue'
+import { 收货地址字段 } from './修改收货地址模型'
 import type { 作业行 } from './展示工具'
 import { 共享订单, 仓库执行记录, 操作核查证据, 演示库存, 订单版本 } from './演示会话'
 
@@ -57,6 +59,36 @@ function 已禁用(wrapper: VueWrapper, 名称: string) { return (按钮(wrapper
 
 beforeEach(恢复数据)
 afterEach(() => { 实例.splice(0).forEach(wrapper => wrapper.unmount()); 恢复数据(); document.body.innerHTML = '' })
+
+describe('单笔修改收货地址', () => {
+  it('带出本单资料，取消舍弃草稿，校验失败后可更正并保存', async () => {
+    const 订单 = 单('01')
+    const 原地址 = 订单.address.addressLine1
+    const page = mount(RecipientAddressEditor, { global: { stubs: {
+      ...桩组件, ElForm: { template: '<form><slot /></form>' }, ElFormItem: { template: '<label><slot /></label>' },
+    }, directives: { prototype: {} } } })
+    实例.push(page)
+    const 输入 = () => page.get<HTMLTextAreaElement>(`[aria-label="${收货地址字段.addressLine1}"]`)
+    const 编辑 = async () => { page.vm.open(订单); await flushPromises() }
+    await 编辑()
+    expect(输入().element.value).toBe(原地址)
+    await 输入().setValue('草稿地址')
+    await 按钮(page, '取消').trigger('click')
+    expect(订单.address.addressLine1).toBe(原地址)
+
+    await 编辑()
+    expect(输入().element.value).toBe(原地址)
+    await 输入().setValue('')
+    await 按钮(page, '保存').trigger('click')
+    expect(page.get('[role="alert"]').text()).toBeTruthy()
+    expect(订单.address.addressLine1).toBe(原地址)
+    await 输入().setValue('演示地址 78 号')
+    await 按钮(page, '保存').trigger('click')
+    expect(订单.address.addressLine1).toBe('演示地址 78 号')
+    expect(订单.processingStatus).toBe('待审核')
+    expect(page.find('.设置弹窗').exists()).toBe(false)
+  })
+})
 
 describe('操作设置弹窗的对象范围与提交确认', () => {
   it('未匹配异常单笔审核通过后进入待推单，窗口说明可手动或按设置自动推单', async () => {

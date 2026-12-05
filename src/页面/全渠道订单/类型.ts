@@ -288,6 +288,8 @@ export interface 全渠道订单 {
   tags: string[]
   buyerExternalId?: string
   address: 脱敏收件信息
+  /** 首次改址时保留原地址，随后每次提交追加一份；address 为当前有效的独立副本。 */
+  addressHistory?: { version: number; address: 脱敏收件信息 }[]
   recipientProcessing?: 订单收件处理记录
   /** 对外请求前处理记录；与旧订单创建记录分开保留。 */
   recipientRequestRecords?: 收件信息请求处理记录[]

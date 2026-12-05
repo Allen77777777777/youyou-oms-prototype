@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { 共享订单, 仓库执行记录, 当前版本, 审核阻断原因, 执行演示审核, 执行演示推单, 核查演示仓库结果, 演示库存, 订单版本 } from './演示会话'
 import type { 全渠道订单 } from '../全渠道订单/类型'
+import { 执行演示修改收货地址 } from './修改收货地址模型'
 import { 获取作业路由, 命中作业仓库, 展示计划数量, 提取发货时区, 命中作业关注, 展示剩余数量, type 作业行 } from './展示工具'
 
 const 初始订单 = JSON.stringify(共享订单.value)
@@ -15,6 +16,20 @@ beforeEach(() => {
 function 首个待审(): 全渠道订单 { return 共享订单.value.find((订单) => 订单.systemOrderNo === 'OMS260912000001')! }
 
 describe('订单处理受控演示命令', () => {
+  it('待审核改址后首次审核和推仓使用新地址，保留改前地址', () => {
+    const 订单 = 首个待审()
+    const 单号 = 订单.systemOrderNo
+    const 原地址 = { ...订单.address }
+    const 地址行 = '42 Prototype Avenue'
+    expect(执行演示修改收货地址(单号, 当前版本(单号), { ...原地址, addressLine1: 地址行 }).成功).toBe(true)
+    expect(订单.fulfillmentOrders).toHaveLength(0)
+    expect(执行演示审核(单号, 当前版本(单号)).成功).toBe(true)
+    const 履约号 = 订单.fulfillmentOrders[0]!.fulfillmentOrderNo
+    expect(执行演示推单(单号, 履约号, 当前版本(单号)).成功).toBe(true)
+    expect(订单.recipientRequestRecords?.[0]?.requestInput.originalAddress.addressLine1).toBe(地址行)
+    expect(仓库执行记录.value.find(执行 => 执行.履约单号 === 履约号)?.出库快照?.recipient?.addressLine1).toBe(地址行)
+    expect(订单.addressHistory?.[0]?.address).toEqual(原地址)
+  })
   it('取消、SKU缺失和库存未知均不可审核通过，付款时间缺失不新增门禁', () => {
     const 订单 = 首个待审()
     订单.cancelledAt = '2026-09-12T00:00:00Z'

@@ -78,7 +78,10 @@ export function 读取合单分组身份(order: 全渠道订单, groupBySite = f
   if (![order.platformCode, order.storeId, order.buyerExternalId, order.address.fullName, order.address.countryCode, order.address.addressLine1].every(值 => 文本(值))) return { reason: '平台、店铺、买家、收件人或完整收货地址缺失，不能判断为同一收件组' }
   if (groupBySite && !文本(siteId)) return { reason: '站点资料未核实，不能按同站点合单' }
   const 地址 = order.address
-  return { key: JSON.stringify([order.platformCode, order.storeId, order.buyerExternalId, 地址.fullName, 地址.countryCode, 地址.stateProvince, 地址.city, 地址.district, 地址.addressLine1, 地址.addressLine2, 地址.postalCode, groupBySite ? siteId : ''].map(文本)) }
+  const 身份 = [order.platformCode, order.storeId, order.buyerExternalId, 地址.fullName, 地址.countryCode, 地址.stateProvince, 地址.city, 地址.district, 地址.addressLine1, 地址.addressLine2, 地址.postalCode, groupBySite ? siteId : ''].map(文本)
+  // 无独立门牌的存量等待记录沿用原分组键。
+  if (文本(地址.houseNumber)) 身份.push(文本(地址.houseNumber))
+  return { key: JSON.stringify(身份) }
 }
 
 export function 创建合单等待记录(候选: 合单候选, enteredAt: number, nextBatchAt?: number | null): 合单等待记录 {

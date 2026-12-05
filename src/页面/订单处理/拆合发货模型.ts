@@ -103,18 +103,18 @@ export function 人工发货组完整阻断原因(上下文: 拆合发货上下�
 
 export function 人工发货收件身份(订单: 全渠道订单): string {
   const 地址 = 订单.address
-  return JSON.stringify([地址.fullName, 地址.countryCode, 地址.stateProvince, 地址.city, 地址.district, 地址.addressLine1, 地址.addressLine2, 地址.postalCode].map(文字))
+  return JSON.stringify([地址.fullName, 地址.countryCode, 地址.stateProvince, 地址.city, 地址.district, 地址.addressLine1, 地址.addressLine2, 地址.houseNumber, 地址.postalCode].map(文字))
 }
 
 /** 下游仓单快照仍需完整配送资料一致；五项匹配不负责选择有冲突的联系方式。 */
 export function 人工发货完整收件身份(订单: 全渠道订单): string {
   const 地址 = 订单.address
-  return JSON.stringify([地址.fullName, 地址.companyName, 地址.mobilePhone, 地址.telephone, 地址.email, 地址.countryCode, 地址.stateProvince, 地址.city, 地址.district, 地址.addressLine1, 地址.addressLine2, 地址.postalCode].map(文字))
+  return JSON.stringify([地址.fullName, 地址.companyName, 地址.mobilePhone, 地址.telephone, 地址.email, 地址.countryCode, 地址.stateProvince, 地址.city, 地址.district, 地址.addressLine1, 地址.addressLine2, 地址.houseNumber, 地址.postalCode].map(文字))
 }
 
 const 收货地址身份 = (订单: 全渠道订单) => {
   const 地址 = 订单.address
-  return JSON.stringify([地址.countryCode, 地址.stateProvince, 地址.city, 地址.district, 地址.addressLine1, 地址.addressLine2, 地址.postalCode].map(文字))
+  return JSON.stringify([地址.countryCode, 地址.stateProvince, 地址.city, 地址.district, 地址.addressLine1, 地址.addressLine2, 地址.houseNumber, 地址.postalCode].map(文字))
 }
 
 /** 五项同时相同；仅去首尾空格，不模糊匹配，不忽略门牌、公寓或邮编。 */

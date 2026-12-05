@@ -36,6 +36,7 @@ import { 订单关联仓库执行, 同步演示仓库状态 } from './操作功�
 import { 路由仓库键, 查找所选仓库物流 } from './仓库物流选择模型'
 import WarehouseInventoryDetails from './库存关联明细.vue'
 import RecipientSummary from './收件信息摘要.vue'
+import RecipientAddressEditor from './修改收货地址弹窗.vue'
 import RecipientProcessingResult from './收件信息处理结果.vue'
 import OrderFlags from './订单标志组件.vue'
 import OrderAmountSummary from './订单金额摘要.vue'
@@ -241,6 +242,7 @@ const 来源目标行 = ref<作业行>()
 const 目标来源 = ref('')
 const 全部来源 = computed(() => 来源目标行.value ? 获取作业来源订单(来源目标行.value, 共享订单.value) : [])
 const 备注控制 = ref<InstanceType<typeof OrderNotes>>()
+const 改址弹窗 = ref<InstanceType<typeof RecipientAddressEditor>>()
 const 备注订单号 = ref('')
 const 记录订单 = ref<全渠道订单>()
 const 终止窗口 = ref(false)
@@ -271,7 +273,9 @@ function 行主要操作(行: 作业行): string[] {
 }
 function 行更多操作(行: 作业行): string[] {
   const 操作: string[] = []
-  if (行.stage === '待审核') 操作.push(...(行.order.manualShippingPlan ? ['编辑发货方案', '撤销发货方案'] : ['拆分发货']))
+  if (行.stage === '待审核') {
+    操作.push('修改收货地址', ...(行.order.manualShippingPlan ? ['编辑发货方案', '撤销发货方案'] : ['拆分发货']))
+  }
   if (是未匹配审单异常(行.order) && 行.order.manualShippingPlan) 操作.push('撤销发货方案')
   if (行关联执行(行).length && !行主要操作(行).includes('同步仓库状态')) 操作.push('同步仓库状态')
   if (['待推单', '待发货'].includes(行.stage)) 操作.push('退回待审核')
@@ -281,6 +285,7 @@ function 行更多操作(行: 作业行): string[] {
   return 操作
 }
 function 行操作入口(操作: string, 行: 作业行) {
+  if (操作 === '修改收货地址') return 改址弹窗.value?.open(行.order)
   if (操作 === '拆分发货' || 操作 === '编辑发货方案') return void 打开人工发货(操作, 行.order)
   if (操作 === '撤销发货方案') return void 打开人工发货('撤销方案', 行.order)
   if (操作 === '同步仓库状态') return void 同步仓库状态(行)
@@ -641,6 +646,7 @@ function 保存路由() {
     <WarehouseInventoryDetails v-if="当前库存行" v-model="库存明细打开" :row="当前库存行" />
 
     <ActionSettings ref="操作设置" @result="接收操作结果" />
+    <RecipientAddressEditor ref="改址弹窗" />
     <ManualShippingActions ref="人工发货操作" :orders="人工发货来源" :all-orders="共享订单" :executions="仓库执行记录" :route-options="演示路由" :version-of="当前版本" :inventory="读取人工方案库存" :save="(plan, versions) => 保存人工发货方案(人工发货上下文(), plan, versions)" :save-batch="(plans, versions) => 保存多组合并发货方案(人工发货上下文(), plans, versions)" :save-batch-and-review="执行演示合并保存并审核" :save-and-review="执行演示保存并审核" :withdraw="(nos, versions, reason) => 撤销人工发货方案(人工发货上下文(), nos, versions, reason)" @saved="人工发货已保存" />
     <ElDialog v-model="方案详情打开" title="发货安排" width="min(1100px, 94vw)" top="5vh" append-to-body destroy-on-close>
       <template v-if="方案详情订单?.manualShippingPlan"><ManualPlanSummary :plan="方案详情订单.manualShippingPlan" :orders="共享订单" /></template>
