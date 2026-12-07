@@ -43,6 +43,7 @@ beforeEach(async () => {
     { path, component: Page },
     { path: '/oms/ebay-service/returns/:shopId/:returnId', name: 'oms-ebay-return-detail', component: target },
     { path: '/oms/ebay-service/disputes/:shopId/:kind/:recordId', name: 'oms-ebay-dispute-detail', component: target },
+    { path: '/oms/ebay-service/messages', name: 'oms-ebay-messages', component: target },
     { path: '/oms/self-fulfillment/processing', name: 'oms-order-processing', component: target },
     { path: '/oms/orders/all/:systemOrderNo', name: 'oms-all-order-detail', component: target },
   ] })
@@ -60,6 +61,70 @@ afterEach(() => {
 })
 
 describe('售后单管理联动', () => {
+  it('站内信重发按消息编号查询，可回原买家消息，未获站内信读权的审核人仍可查看本单', async () => {
+    const prior = recordOf('重发')
+    const mailSale: AfterSaleRecord = { ...prior, no: 'SH-MAIL-UI', requestId: 'mail-ui-request',
+      returnId: '', sourceKind: 'BUYER_MESSAGE', sourceId: 'msg-mail-reship', conversationId: 'conv-mail-reship',
+      buyerId: 'buyer_demo_r03', mailOrderId: 'order-mail-reship', systemOrderNo: 'OMS-DEMO-RET-003', orderNo: 'DEMO-ORDER-1003' }
+    const otherConversation = { ...mailSale, no: 'SH-MAIL-OTHER', conversationId: 'other-conversation', buyerId: 'other-buyer' }
+    afterSaleRecords.value.push(mailSale, otherConversation)
+    activeAfterSaleActor.value = afterSaleActors[1]!
+    await settle()
+    const entry = wrapper.findAll('.table-area .el-table__row').find(row => row.text().includes(mailSale.no))!
+    expect(entry.text()).toContain('站内信')
+    await entry.get('button[aria-label="查看 msg-mail-reship 的全部处理记录"]').trigger('click')
+    expect(wrapper.findAll('.table-area .el-table__row')).toHaveLength(1)
+    await show(mailSale.no)
+    const detail = wrapper.get('.after-detail')
+    expect(detail.text()).toContain('申请重发数量')
+    expect(detail.text()).toContain('当前来信关联订单')
+    expect(detail.text()).not.toContain('平台退货原因')
+    expect(detail.find('[aria-label="来源申请的退回物流"]').exists()).toBe(false)
+    activeAfterSaleActor.value = afterSaleActors[0]!
+    await settle()
+    expect(detail.text()).toContain('没有该店铺的站内信查看权限')
+    expect(detail.findAll('button').some(node => node.text() === mailSale.sourceId)).toBe(false)
+    activeAfterSaleActor.value = afterSaleActors[1]!
+    await settle()
+    await detail.findAll('button').find(node => node.text() === mailSale.sourceId)!.trigger('click')
+    await settle()
+    expect(router.currentRoute.value.name).toBe('oms-ebay-messages')
+    expect(router.currentRoute.value.query).toEqual({ shopId: mailSale.shopId, conversationId: mailSale.conversationId, messageId: mailSale.sourceId })
+  })
+
+  it('历史订单重发分别定位补寄原单和来源来信，原单失配时仍能返回核实过的来信', async () => {
+    const sale: AfterSaleRecord = { ...recordOf('重发'), no: 'SH-HISTORY-UI', requestId: 'history-ui', returnId: '',
+      sourceKind: 'BUYER_MESSAGE', sourceId: 'msg-mail-reship', conversationId: 'conv-mail-reship', buyerId: 'buyer_demo_r03',
+      mailBuyerKey: 'prototype:verified-ebay-account:buyer_demo_r03',
+      mailOrderSelection: 'history', mailOrderId: 'order-mail-reship-history', orderNo: 'DEMO-MAIL-HISTORY-1003',
+      systemOrderNo: 'OMS-DEMO-MAIL-HISTORY-1003' }
+    const conflict = { ...sale, no: 'SH-OTHER-BUYER', mailBuyerKey: 'different-buyer-key' }
+    afterSaleRecords.value.push(sale, conflict)
+    activeAfterSaleActor.value = afterSaleActors[1]!
+    await settle()
+    const row = wrapper.findAll('.table-area .el-table__row').find(entry => entry.text().includes(sale.no))!
+    await row.get('button[aria-label="查看 msg-mail-reship 的全部处理记录"]').trigger('click')
+    expect(wrapper.findAll('.table-area .el-table__row')).toHaveLength(1)
+    await show(sale.no)
+    const detail = () => wrapper.get('.after-detail')
+    const link = (label: string) => detail().findAll('button.link').find(node => node.text() === label)
+    expect(detail().text()).toContain('买家历史订单')
+    expect(detail().text()).not.toContain(conflict.no)
+    expect(detail().text()).toContain('补寄原订单号' + sale.orderNo)
+    await link(sale.systemOrderNo!)!.trigger('click')
+    await settle()
+    expect(router.currentRoute.value.params.systemOrderNo).toBe(sale.systemOrderNo)
+
+    Object.assign(afterSaleRecords.value.find(row => row.no === sale.no)!, { mailOrderId: 'missing-history-order', systemOrderNo: 'OMS-DEMO-RET-003' })
+    await show(sale.no)
+    expect(link('OMS-DEMO-RET-003')).toBeUndefined()
+    await link(sale.sourceId!)!.trigger('click')
+    await settle()
+    expect(router.currentRoute.value).toMatchObject({ name: 'oms-ebay-messages', query: {
+      shopId: sale.shopId, conversationId: sale.conversationId, messageId: sale.sourceId,
+    } })
+  })
+
   it('按来源类型和店铺隔离同号记录，未收到货售后单可回到原请求', async () => {
     const dispute = disputeRecords.value.find(row => row.kind === 'INR_REQUEST' && row.id === 'DEMO-INR-101')!
     const sample = recordOf('全额退款')

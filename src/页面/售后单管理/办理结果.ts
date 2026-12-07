@@ -62,6 +62,7 @@ export function afterSaleResultPresentation(record: AfterSaleRecord, orders: 全
     const state = order.processingStatus
     if (!state) return present('重发执行结果待核查', '待核查')
     const group = ({ 待审核: '处理中', 待推单: '处理中', 待发货: '处理中', 已发货: '已确认', 异常: '待核查', 不发货: '已停止' } as const)[state]
+    if (record.sourceKind === 'BUYER_MESSAGE' && state === '待审核') return present('补寄订单待 OMS 审核', group)
     return present('重发' + state, group)
   }
   const text = record.executionResult?.trim() || '尚未取得办理结果'

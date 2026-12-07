@@ -854,7 +854,7 @@ describe('站内信工作台', () => {
     expect((wrapper.get('input[aria-label="跳转页码"]').element as HTMLInputElement).value).toBe('1')
     expect(wrapper.findAll('.mail-list-row')).toHaveLength(20)
     await wrapper.get('input[aria-label="跳转页码"]').setValue('99')
-    expect((wrapper.get('input[aria-label="跳转页码"]').element as HTMLInputElement).value).toBe('2')
+    expect((wrapper.get('input[aria-label="跳转页码"]').element as HTMLInputElement).value).toBe(String(Math.ceil(total / 20)))
     await wrapper.get('button[aria-label="首页"]').trigger('click')
     expect(wrapper.findAll('.mail-list-row')).toHaveLength(20)
   })

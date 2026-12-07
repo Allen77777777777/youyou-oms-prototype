@@ -3,7 +3,7 @@ import { activeAfterSaleActor, canViewAfterSale, type AfterSaleActor } from './�
 import { resolveReshipOrderIdentity } from './重发订单关联'
 export { afterSaleActors, activeAfterSaleActor, canViewAfterSale, type AfterSaleActor } from './权限'
 import { createCustomerServiceLog, type CustomerServiceLog } from '@/组件/客服日志/日志工具'
-import type { 订单路由, 金额 } from '../全渠道订单/类型'
+import type { 全渠道订单, 订单路由, 金额 } from '../全渠道订单/类型'
 import { 创建手工订单, 创建手工订单草稿, 原订单关联阻断原因, 校验手工订单, 手工订单路由, type 手工订单草稿 } from '../手工订单/模型'
 import { 共享订单 } from '../订单处理/演示会话'
 import { 查找所选仓库物流, 路由仓库键 } from '../订单处理/仓库物流选择模型'
@@ -11,9 +11,11 @@ import { resolveReturnItem, resolveReturnOrder } from '../eBay退换货申请/�
 import { formatMinor, parseMoney } from '../eBay退换货申请/接口契约'
 import { returnPlatformPresentation } from '../eBay退换货申请/模型'
 import { resolveAfterSaleSource } from './来源关联'
+import { resolveMailAfterSaleSource, resolveMailReshipGoods } from '../eBay站内信/重发来源'
+import { mailOperationReason } from '../eBay站内信/权限与协作'
 import type { DisputeRecord, InquiryRefund } from '../eBay纠纷/类型'
 import { afterSaleSourceId, afterSaleSourceKind, resolveInquiryAfterSaleContext, resolveInquiryAfterSaleSource,
-  type AfterSaleOrigin, type AfterSaleSourceKind, type InquiryAfterSaleOrigin } from './来源身份'
+  type AfterSaleOrigin, type AfterSaleSourceKind, type AfterSaleSourceLine, type InquiryAfterSaleOrigin } from './来源身份'
 export { afterSaleSourceId, afterSaleSourceKind, resolveInquiryAfterSaleContext, resolveInquiryAfterSaleSource,
   type AfterSaleSourceKind } from './来源身份'
 
@@ -117,6 +119,10 @@ function receivedQuantity(record: AfterSaleRecord): number | undefined {
 }
 
 export function afterSaleFacts(record: AfterSaleRecord) {
+  if (afterSaleSourceKind(record) === 'BUYER_MESSAGE') {
+    return { platformState: '—', platformStateCode: '', platformStatus: '—', platformStatusCode: '',
+      platformReadNote: '', approvedReturnQty: undefined, receivedQty: undefined }
+  }
   if (afterSaleSourceKind(record) === 'INR_REQUEST') {
     const { row, issue } = resolveInquiryAfterSaleSource(record)
     return {
@@ -255,10 +261,44 @@ function validateReship(input: AfterSaleInput, ownNo?: string): string[] {
   }
   return errors
 }
+
+export function mailReshipAllowance(order: 全渠道订单, lines: AfterSaleSourceLine[], ownNo?: string) {
+  const quantities = new Map(lines.map(line => [line.lineId, 0]))
+  const prior = afterSaleRecords.value.filter(record => record.no !== ownNo && record.kind === '重发' &&
+    afterSaleSourceKind(record) === 'BUYER_MESSAGE' && record.shopId === order.storeId && record.orderNo === (order.platformOrderId || order.platformOrderNo))
+  for (const record of prior) {
+    if (record.systemOrderNo !== order.systemOrderNo || record.buyerId !== order.buyerExternalId) return { issue: '原订单已有站内信重发记录的身份不一致，请先核实', lines: [] }
+    for (const item of record.items) {
+      const line = lines.find(l => l.lineId === item.lineId)
+      if (!line || line.sku !== item.sku || !Number.isSafeInteger(item.quantity) || item.quantity <= 0) return { issue: '原订单已有站内信重发明细存在冲突，请先核实', lines: [] }
+      quantities.set(item.lineId, quantities.get(item.lineId)! + item.quantity)
+    }
+  }
+  return { issue: '', lines: lines.map(line => ({ ...line, remainingQuantity: Math.max(0, line.maxQuantity - quantities.get(line.lineId)!) })) }
+}
+
+function validateMailReship(input: AfterSaleInput, ownNo?: string): string[] {
+  if (input.kind !== '重发') return ['买家来信仅支持创建重发售后单']
+  const source = resolveMailAfterSaleSource(input, Boolean(ownNo))
+  if (source.issue) return [source.issue]
+  const goods = resolveMailReshipGoods(source)
+  if (!goods || goods.order.systemOrderNo !== input.systemOrderNo) return ['来信关联的原订单、商品行或系统 SKU 尚未核实']
+  const blocked = 原订单关联阻断原因(goods.order.systemOrderNo)
+  if (blocked.length) return blocked
+  const allowance = mailReshipAllowance(goods.order, goods.lines, ownNo)
+  if (allowance.issue) return [allowance.issue]
+  for (const item of input.items) {
+    const line = allowance.lines.find(l => l.lineId === item.lineId)
+    if (!line || line.sku !== item.sku || (!ownNo && line.title !== item.title)) return ['本次售后商品与已核实的原订单商品行不一致']
+    if (item.quantity > line.remainingQuantity) return ['本次与已有站内信重发数量合计超出原单订购数量，请核对已有售后单']
+  }
+  return []
+}
+
 function afterSaleIdentityError(input: AfterSaleInput): string {
   const sourceKind = afterSaleSourceKind(input)
   const sourceId = afterSaleSourceId(input)
-  const sourceConflict = sourceKind === 'INR_REQUEST' ? !!input.returnId :
+  const sourceConflict = sourceKind === 'BUYER_MESSAGE' || sourceKind === 'INR_REQUEST' ? !!input.returnId :
     sourceKind !== 'RETURN' || !!input.sourceId && input.sourceId !== input.returnId
   return sourceConflict || ![input.requestId, input.shopId, input.shopName, sourceId, input.orderNo].every(v => v?.trim())
     ? '本次处理标识、来源店铺或申请身份不完整' : ''
@@ -279,22 +319,29 @@ export function validateAfterSale(input: AfterSaleInput, ownNo?: string, platfor
   if (input.amount && (parseMoney(input.amount.value, input.amount.currency) ?? 0n) <= 0n) errors.push('本次金额或币种无效')
   if (!platformSync && (input.kind === '全额退款' || input.kind === '部分退款') && !input.amount) errors.push('请核对本次退款金额和币种')
   if (afterSaleSourceKind(input) === 'INR_REQUEST') errors.push(...validateInquiryAfterSale(input, ownNo))
+  else if (afterSaleSourceKind(input) === 'BUYER_MESSAGE') errors.push(...validateMailReship(input, ownNo))
   else if (input.kind === '重发') errors.push(...validateReship(input, ownNo))
   return errors
 }
 
 function snapshot<T>(value: T): T { return JSON.parse(JSON.stringify(value)) as T }
 function inputSignature(input: AfterSaleInput): string {
-  return JSON.stringify([input.orderNo, input.systemOrderNo, input.kind, input.items, input.note || '', input.amount, input.actionLabel])
+  return JSON.stringify([input.orderNo, input.systemOrderNo, input.kind, input.items, input.note || '', input.amount, input.actionLabel,
+    input.conversationId, input.mailOrderId, input.buyerId, input.mailOrderSelection ?? 'current'])
 }
 function makeRecord(input: AfterSaleInput, source: AfterSaleRecord['source'], actorName: string, initialRefundAttempt?: InquiryRefundAttempt): AfterSaleResult {
   const identityError = afterSaleIdentityError(input)
   if (identityError) return { ok: false, message: identityError }
   const sourceKind = afterSaleSourceKind(input), sourceId = afterSaleSourceId(input)
   const matches = afterSaleRecords.value.filter(r => r.shopId === input.shopId && afterSaleSourceKind(r) === sourceKind &&
-    afterSaleSourceId(r) === sourceId && r.requestId === input.requestId)
+    afterSaleSourceId(r) === sourceId && r.requestId === input.requestId &&
+    (sourceKind !== 'BUYER_MESSAGE' || r.conversationId === input.conversationId))
   const same = matches[0]
   if (same) {
+    if (sourceKind === 'BUYER_MESSAGE') {
+      const original = resolveMailAfterSaleSource(same)
+      if (original.issue) return { ok: false, message: original.issue }
+    }
     if (matches.length !== 1 || !findUniqueAfterSale(same.no) || same.source !== source || inputSignature(same) !== inputSignature(input) ||
         initialRefundAttempt && same.inquiryRefundAttempts?.[0]?.id !== initialRefundAttempt.id) {
       return { ok: false, message: '该次处理已生成售后单，内容不同，请核实原记录' }
@@ -316,7 +363,7 @@ function makeRecord(input: AfterSaleInput, source: AfterSaleRecord['source'], ac
     executionResult: input.kind === '重发' ? '等待重发审核' : '已登记，待核实执行结果',
     ...(initialRefundAttempt && { inquiryRefundAttempts: [initialRefundAttempt] }),
     ...(route && { reshipRoute: { ...route } }),
-    logs: [createCustomerServiceLog(source === '平台同步' ? '系统 · eBay同步' : actorName, '创建售后单', `类型：${input.kind}；${sourceKind === 'INR_REQUEST' ? '未收到货请求' : '来源申请'}：${sourceId}；${input.kind === '重发' ? '待审核，尚未创建手工订单' : '登记本次办理，不代表执行或退款成功'}`, '成功', now)],
+    logs: [createCustomerServiceLog(source === '平台同步' ? '系统 · eBay同步' : actorName, '创建售后单', `类型：${input.kind}；${sourceKind === 'BUYER_MESSAGE' ? '买家来信' : sourceKind === 'INR_REQUEST' ? '未收到货请求' : '来源申请'}：${sourceId}；${input.kind === '重发' ? '待审核，尚未创建手工订单' : '登记本次办理，不代表执行或退款成功'}`, '成功', now)],
   }
   afterSaleRecords.value.unshift(record)
   return { ok: true, message: input.kind === '重发' ? '重发售后单已提交审核' : '售后单已创建', record: afterSaleRecords.value[0]! }
@@ -325,6 +372,11 @@ export function createAfterSale(input: AfterSaleInput, actor = activeAfterSaleAc
   if (!canViewAfterSale(input, actor)) return { ok: false, message: '当前人员没有该店铺的办理权限' }
   if (input.reshipDraft && !canViewAfterSale({ shopId: input.reshipDraft.storeId }, actor)) return { ok: false, message: '当前人员没有所选发货店铺的办理权限' }
   if (afterSaleSourceKind(input) === 'INR_REQUEST' && input.kind === '全额退款') return { ok: false, message: '未收到货请求的退款须关联本地原办理' }
+  if (afterSaleSourceKind(input) === 'BUYER_MESSAGE') {
+    const source = resolveMailAfterSaleSource(input)
+    const reason = source.issue || mailOperationReason(source.conversation, 'process')
+    if (reason || actor.id !== activeAfterSaleActor.value.id) return { ok: false, message: reason || '当前办理人员已变化，请重新确认' }
+  }
   return makeRecord(input, '本地办理', actor.name)
 }
 /** 首次退款同时登记售后单和首个执行尝试，避免保存未关联的售后单。 */
@@ -477,7 +529,8 @@ export function getReshipReviewDraft(record: AfterSaleRecord): 手工订单草�
   const draft = 创建手工订单草稿()
   const source = currentSource(record)
   const inquiry = afterSaleSourceKind(record) === 'INR_REQUEST' ? resolveInquiryAfterSaleSource(record).row : undefined
-  const order = source ? resolveReturnOrder(source, 共享订单.value) : inquiry ? resolveInquiryAfterSaleContext(inquiry)?.order : undefined
+  const mail = afterSaleSourceKind(record) === 'BUYER_MESSAGE' ? resolveMailReshipGoods(resolveMailAfterSaleSource(record)) : undefined
+  const order = source ? resolveReturnOrder(source, 共享订单.value) : inquiry ? resolveInquiryAfterSaleContext(inquiry)?.order : mail?.order
   draft.scenario = '售后补寄'
   draft.originalOrderNo = record.systemOrderNo || ''
   draft.storeId = order?.storeId || ''

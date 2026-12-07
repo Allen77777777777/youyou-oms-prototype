@@ -8,8 +8,12 @@ import ServiceLogs from '@/组件/客服日志/日志列表.vue'
 import { 格式化北京时间 } from '../订单处理/时间展示工具'
 import { 手工店铺选项 } from '../手工订单/模型'
 import { disputeLocation } from '../eBay纠纷/导航'
+import { resolveDisputeOrderIdentity } from '../eBay纠纷/订单身份'
+import { 共享订单 } from '../订单处理/演示会话'
+import { resolveMailAfterSaleSource, resolveMailAfterSaleMessage } from '../eBay站内信/重发来源'
+import { canViewMail } from '../eBay站内信/权限与协作'
 import { afterSaleSourceBuyer, afterSaleSourceLabel, resolveAfterSaleSource } from './来源关联'
-import { afterSaleSourceId, afterSaleSourceKind, resolveInquiryAfterSaleSource } from './来源身份'
+import { afterSaleSourceId, afterSaleSourceKind, resolveInquiryAfterSaleSource, sameMailSourceBuyer } from './来源身份'
 import { refreshAfterSaleResult } from './来源与核查'
 import { afterSaleResultPresentation, inquiryRefundConflictMessage, resolveAfterSaleReshipOrder } from './办理结果'
 import { afterSaleDisplayItems } from './商品展示'
@@ -51,12 +55,22 @@ const logs = computed(() => {
 const sourceKind = computed(() => afterSaleSourceKind(props.record))
 const sourceId = computed(() => afterSaleSourceId(props.record))
 const isInquiry = computed(() => sourceKind.value === 'INR_REQUEST')
+const isMail = computed(() => sourceKind.value === 'BUYER_MESSAGE')
+const isReturnSource = computed(() => sourceKind.value === 'RETURN')
 const sourceResolution = computed(() => resolveAfterSaleSource(props.record))
 const inquiryResolution = computed(() => isInquiry.value ? resolveInquiryAfterSaleSource(props.record) : undefined)
-const sourceIssue = computed(() => inquiryResolution.value?.issue || sourceResolution.value.issue)
+const mailResolution = computed(() => isMail.value && canViewMail(props.record) ? resolveMailAfterSaleSource(props.record) : undefined)
+const mailMessage = computed(() => isMail.value && canViewMail(props.record) ? resolveMailAfterSaleMessage(props.record).message : undefined)
+const originalOrderAvailable = computed(() => {
+  const { systemOrderNo, shopId, orderNo, buyerId } = props.record
+  if (!isMail.value || !systemOrderNo) return Boolean(systemOrderNo)
+  return Boolean(buyerId && resolveDisputeOrderIdentity({ shopId, orderId: orderNo, buyer: buyerId }, 共享订单.value, systemOrderNo))
+})
+const sourceIssue = computed(() => isMail.value ? mailResolution.value?.issue ?? '没有该店铺的站内信查看权限' : inquiryResolution.value?.issue || sourceResolution.value.issue)
 const sourceBuyer = computed(() => afterSaleSourceBuyer(props.record))
 const sourceLabel = computed(() => afterSaleSourceLabel(props.record))
-const sourceNumberLabel = computed(() => isInquiry.value ? '未收到货请求编号' : '来源申请号')
+const sourceNumberLabel = computed(() => isMail.value ? '来源消息编号' : isInquiry.value ? '未收到货请求编号' : '来源申请号')
+const sourceLinkAvailable = computed(() => isMail.value ? Boolean(mailMessage.value) : !isInquiry.value || Boolean(inquiryResolution.value?.row))
 const inquiryRefundAttempts = computed(() => visible.value && isInquiry.value && isRefund.value ? props.record.inquiryRefundAttempts || [] : [])
 const showInquiryReceipt = computed(() => Boolean(inquiryResolution.value?.row && !inquiryResolution.value.row.inquiry?.inquiryContentOnHold))
 const attemptStatus: Record<string, string> = {
@@ -70,6 +84,7 @@ const pendingRefund = computed(() => {
 })
 const related = computed(() => recordsForSource(props.record.shopId, sourceKind.value, sourceId.value)
   .filter(row => !isInquiry.value || (inquiryResolution.value?.row && row.orderNo === props.record.orderNo))
+  .filter(row => !isMail.value || (mailMessage.value && sameMailSourceBuyer(row, props.record) && resolveMailAfterSaleMessage(row).message))
   .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.no.localeCompare(b.no)))
 const summary = computed(() => afterSaleReturnSummary(props.record.shopId, props.record.returnId))
 const dispatchStore = computed(() => 手工店铺选项.value.find(store => store.storeId === props.record.reshipDraft?.storeId)?.storeName)
@@ -79,7 +94,13 @@ const address = computed(() => {
 })
 const amount = (value: AfterSaleRecord['amount'] | null) => value ? value.value + ' ' + value.currency : '—'
 function source() {
-  if (!visible.value || !props.active) return
+  if (!visible.value || !props.active || !sourceLinkAvailable.value) return
+  if (isMail.value) {
+    if (mailMessage.value) void router.push({ name: 'oms-ebay-messages', query: {
+      shopId: props.record.shopId, conversationId: props.record.conversationId, messageId: mailMessage.value.id,
+    } })
+    return
+  }
   if (isInquiry.value) {
     if (inquiryResolution.value?.row) void router.push(disputeLocation(props.record.shopId, 'INR_REQUEST', sourceId.value))
     return
@@ -90,7 +111,7 @@ function openOrder() {
   if (manual.value) void router.push({ name: 'oms-order-processing', query: { systemOrderNo: manual.value.systemOrderNo } })
 }
 function openOriginal() {
-  if (props.record.systemOrderNo) void router.push({ name: 'oms-all-order-detail', params: { systemOrderNo: props.record.systemOrderNo } })
+  if (originalOrderAvailable.value && props.record.systemOrderNo) void router.push({ name: 'oms-all-order-detail', params: { systemOrderNo: props.record.systemOrderNo } })
 }
 function openRelated(no: string) {
   if (props.active && related.value.some(row => row.no === no)) void router.push({ path: route.path, query: { ...route.query, documentNo: no } })
@@ -121,16 +142,17 @@ watch(permitted, value => { if (!value) confirming.value = false }, { flush: 'sy
       <p v-if="record.resultCheck" :class="{ 'check-warning': dispatchRestricted || record.resultCheck.status !== 'success' }" role="status">{{ dispatchRestricted ? restrictedDispatchMessage : record.resultCheck.message }}<span v-if="record.resultCheck.status !== 'success' && record.resultCheck.sourceSucceededAt"> 上次成功读取：{{ 格式化北京时间(record.resultCheck.sourceSucceededAt) }}</span></p>
       <p v-if="sourceIssue" class="check-warning" role="status">{{ sourceIssue }}</p>
     </section>
-    <div v-prototype="annotation('result')" class="case-metrics" :class="{ 'inquiry-metrics': isInquiry }">
-      <div><span>平台售后状态</span><PlatformState :record="record" class="state-value" /></div>
-      <div v-if="!isInquiry"><span>本次批准退回</span><strong>{{ isReturn ? (facts.approvedReturnQty != null ? facts.approvedReturnQty + ' 件' : '待确认') : '不适用' }}</strong></div>
-      <div v-if="!isInquiry"><span>本次仓库实收</span><strong>{{ isReturn ? (facts.receivedQty != null ? facts.receivedQty + ' 件' : '未确认数量') : '不适用' }}</strong></div>
-      <div v-if="isInquiry && isReship"><span>本次办理结果</span><strong>{{ resultPresentation.text }}</strong></div>
+    <div v-prototype="annotation('result')" class="case-metrics" :class="{ 'inquiry-metrics': !isReturnSource }">
+      <div v-if="isMail"><span>申请重发数量</span><strong>{{ record.items.reduce((sum, item) => sum + item.quantity, 0) }} 件</strong></div>
+      <div v-else><span>平台售后状态</span><PlatformState :record="record" class="state-value" /></div>
+      <div v-if="isReturnSource"><span>本次批准退回</span><strong>{{ isReturn ? (facts.approvedReturnQty != null ? facts.approvedReturnQty + ' 件' : '待确认') : '不适用' }}</strong></div>
+      <div v-if="isReturnSource"><span>本次仓库实收</span><strong>{{ isReturn ? (facts.receivedQty != null ? facts.receivedQty + ' 件' : '未确认数量') : '不适用' }}</strong></div>
+      <div v-if="!isReturnSource && isReship"><span>本次办理结果</span><strong>{{ resultPresentation.text }}</strong></div>
       <div v-else><span>本次实际退款</span><strong>{{ isRefund ? (record.actualAmount ? amount(record.actualAmount) : '未确认金额') : '不适用' }}</strong></div>
     </div>
     <section v-if="related.length > 1" v-prototype="annotation('related')" class="detail-section case-history">
-      <div class="section-heading"><h3>{{ isInquiry ? '同请求处理记录' : '同申请处理记录' }} <span>{{ related.length }} 笔</span></h3><small>{{ sourceId }}</small></div>
-      <div v-if="!isInquiry" class="totals">
+      <div class="section-heading"><h3>{{ isMail ? '同来信处理记录' : isInquiry ? '同请求处理记录' : '同申请处理记录' }} <span>{{ related.length }} 笔</span></h3><small>{{ sourceId }}</small></div>
+      <div v-if="isReturnSource" class="totals">
         <span>累计批准退回 <b>{{ summary.approvedReturnQty != null ? summary.approvedReturnQty + ' 件' : '—' }}</b></span>
         <span>累计仓库实收 <b>{{ summary.receivedQty != null ? summary.receivedQty + ' 件' : '—' }}</b></span>
         <span>已确认实退合计 <b>{{ summary.actualAmounts.map(amount).join(' / ') || '—' }}</b></span>
@@ -145,7 +167,8 @@ watch(permitted, value => { if (!value) confirming.value = false }, { flush: 'sy
         </template></ElTableColumn>
         <ElTableColumn label="售后类型" prop="kind" width="85" />
         <ElTableColumn label="办理结果" min-width="125"><template #default="{ row }">{{ afterSaleResultPresentation(row as AfterSaleRecord).text }}<div v-if="hasInquiryRefundConflict(row as AfterSaleRecord)" class="check-warning">{{ inquiryRefundConflictMessage }}</div><div v-if="afterSaleFailureSummary(row as AfterSaleRecord)" class="failure-summary">失败原因：{{ afterSaleFailureSummary(row as AfterSaleRecord) }}</div></template></ElTableColumn>
-        <ElTableColumn label="本笔实退" min-width="98"><template #default="{ row }">{{ amount(row.actualAmount) }}</template></ElTableColumn>
+        <ElTableColumn v-if="isMail" prop="orderNo" label="补寄原订单号" min-width="132" />
+        <ElTableColumn v-else label="本笔实退" min-width="98"><template #default="{ row }">{{ amount(row.actualAmount) }}</template></ElTableColumn>
       </ElTable>
     </section>
     <section class="detail-section">
@@ -153,14 +176,15 @@ watch(permitted, value => { if (!value) confirming.value = false }, { flush: 'sy
       <dl class="facts">
         <dt>来源平台</dt><dd>{{ record.platform }}</dd>
         <dt>来源店铺</dt><dd>{{ record.shopName }}</dd>
-        <dt>{{ sourceNumberLabel }}</dt><dd><NumberCopy :value="sourceId" :label="sourceNumberLabel"><button v-if="!isInquiry || inquiryResolution?.row" class="link" @click="source">{{ sourceId }}</button><span v-else>{{ sourceId }}</span></NumberCopy></dd>
-        <template v-if="isInquiry"><dt>来源场景</dt><dd>{{ sourceLabel }}</dd></template>
-        <dt>平台订单号</dt><dd><NumberCopy :value="record.orderNo" label="平台订单号" /></dd>
-        <dt>原系统订单号</dt><dd><NumberCopy v-if="record.systemOrderNo" :value="record.systemOrderNo" label="原系统订单号"><button class="link" @click="openOriginal">{{ record.systemOrderNo }}</button></NumberCopy><span v-else>—</span></dd>
+        <dt>{{ sourceNumberLabel }}</dt><dd><NumberCopy :value="sourceId" :label="sourceNumberLabel"><button v-if="sourceLinkAvailable" class="link" @click="source">{{ sourceId }}</button><span v-else>{{ sourceId }}</span></NumberCopy></dd>
+        <template v-if="!isReturnSource"><dt>来源场景</dt><dd>{{ sourceLabel }}</dd></template>
+        <template v-if="isMail"><dt>补寄原单来源</dt><dd>{{ record.mailOrderSelection === 'history' ? '买家历史订单' : '当前来信关联订单' }}</dd></template>
+        <dt>{{ isMail ? '补寄原订单号' : '平台订单号' }}</dt><dd><NumberCopy :value="record.orderNo" :label="isMail ? '补寄原订单号' : '平台订单号'" /></dd>
+        <dt>原系统订单号</dt><dd><NumberCopy v-if="record.systemOrderNo" :value="record.systemOrderNo" label="原系统订单号"><button v-if="originalOrderAvailable" class="link" @click="openOriginal">{{ record.systemOrderNo }}</button><span v-else>{{ record.systemOrderNo }}</span></NumberCopy><span v-else>—</span></dd>
         <dt>单据来源</dt><dd>{{ record.source }}</dd>
         <dt>创建人</dt><dd>{{ record.createdBy || '—' }}</dd>
         <dt>创建时间</dt><dd>{{ 格式化北京时间(record.createdAt) }}</dd>
-        <dt>{{ isInquiry ? '平台请求原因' : '平台退货原因' }}</dt><dd class="wide">{{ record.platformReason || '—' }}</dd>
+        <template v-if="!isMail"><dt>{{ isInquiry ? '平台请求原因' : '平台退货原因' }}</dt><dd class="wide">{{ record.platformReason || '—' }}</dd></template>
         <dt>内部备注</dt><dd class="wide note">{{ record.note || '—' }}</dd>
       </dl>
     </section>
@@ -172,7 +196,7 @@ watch(permitted, value => { if (!value) confirming.value = false }, { flush: 'sy
         <ElTableColumn label="系统售后原因" min-width="135"><template #default="{ row }">{{ row.reason || '待补录' }}</template></ElTableColumn>
       </ElTable>
     </section>
-    <ReturnShipping v-if="!isInquiry" :row="linkedReturn" :issue="sourceResolution.issue" />
+    <ReturnShipping v-if="isReturnSource" :row="linkedReturn" :issue="sourceResolution.issue" />
     <section v-if="isReship && record.approval === '已审核' && record.reshipDraft && !dispatchRestricted" class="detail-section">
       <h3>重发安排</h3>
       <dl class="facts">
@@ -193,7 +217,7 @@ watch(permitted, value => { if (!value) confirming.value = false }, { flush: 'sy
         <dt>审核状态</dt><dd>{{ record.approval }}</dd>
         <template v-if="record.reviewedBy"><dt>审核人</dt><dd>{{ record.reviewedBy }}</dd></template>
         <template v-if="record.reviewedAt"><dt>审核时间</dt><dd>{{ 格式化北京时间(record.reviewedAt) }}</dd></template>
-        <template v-if="!isInquiry"><dt>申请累计实退</dt><dd>{{ amount(readableReturn?.detail?.refund.buyerActual) }}</dd></template>
+        <template v-if="isReturnSource"><dt>申请累计实退</dt><dd>{{ amount(readableReturn?.detail?.refund.buyerActual) }}</dd></template>
         <template v-if="pendingRefund"><dt>未确认退款</dt><dd>{{ pendingRefund.pendingAmount === null ? '金额待核实' : pendingRefund.pendingAmount + ' ' + pendingRefund.currency }} · {{ pendingRefund.outcome === 'unknown' ? '结果待核实' : '处理中' }}</dd></template>
       </dl>
       <p v-if="record.approval === '待审核' && !permitted" class="attention">当前操作人没有此单的重发审核权限。</p>

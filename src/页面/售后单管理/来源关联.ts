@@ -1,16 +1,22 @@
 import { returnSession } from '../eBay退换货申请/数据'
 import type { ReturnRecord } from '../eBay退换货申请/模型'
 import { canViewAfterSale } from './权限'
+import { resolveMailAfterSaleMessage } from '../eBay站内信/重发来源'
+import { canViewMail } from '../eBay站内信/权限与协作'
 import { afterSaleSourceKind, resolveInquiryAfterSaleSource, type AfterSaleOrigin } from './来源身份'
 
 export type AfterSaleSourceIdentity = AfterSaleOrigin
 
 export function afterSaleSourceLabel(record: AfterSaleSourceIdentity): string {
+  if (afterSaleSourceKind(record) === 'BUYER_MESSAGE') return 'eBay站内信'
   return afterSaleSourceKind(record) === 'INR_REQUEST' ? 'eBay未收到货请求' : 'eBay退货申请'
 }
 
 export function afterSaleSourceBuyer(record: AfterSaleSourceIdentity): string | undefined {
   if (!canViewAfterSale(record)) return
+  if (afterSaleSourceKind(record) === 'BUYER_MESSAGE') {
+    return canViewMail(record) ? resolveMailAfterSaleMessage(record).conversation?.buyerId : undefined
+  }
   if (afterSaleSourceKind(record) === 'INR_REQUEST') {
     const source = resolveInquiryAfterSaleSource(record).row
     return source?.inquiry?.inquiryContentOnHold ? undefined : source?.buyer || undefined

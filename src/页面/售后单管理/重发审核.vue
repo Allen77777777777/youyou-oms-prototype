@@ -10,7 +10,7 @@ import { afterSaleSourceKind } from './来源身份'
 const props = defineProps<{ record: AfterSaleRecord }>()
 const emit = defineEmits<{ close: [] }>()
 const draft = ref(getReshipReviewDraft(props.record))
-const goods = computed(() => afterSaleSourceKind(props.record) === 'INR_REQUEST' && draft.value.items.length
+const goods = computed(() => afterSaleSourceKind(props.record) !== 'RETURN' && draft.value.items.length
   ? draft.value.items.map(item => ({ key: item.systemSku, name: item.systemSku, quantity: item.quantity }))
   : props.record.items.map(item => ({ key: item.lineId, name: item.sku || item.title, quantity: item.quantity })))
 const contactKey = !draft.value.address.telephone && draft.value.address.mobilePhone ? 'mobilePhone' : 'telephone'

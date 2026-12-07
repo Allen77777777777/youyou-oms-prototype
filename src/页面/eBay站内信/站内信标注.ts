@@ -20,7 +20,7 @@ interface InteractionGuide {
 const guides: Record<string, InteractionGuide> = {
   collect: { feature: 'F07、F12', ownership: '本地收信样例、会话归属和站内信规则', trigger: '点击收取来信，读取本地队列的下一封新买家来信。', result: '归入对应会话，按本次已核实商品更新 SKU 人员并匹配启用的站内信规则；有效归属变化进入操作日志。' },
   operationLogs: { feature: 'F37', ownership: '本地业务日志', trigger: '从当前会话更多菜单打开操作日志。', result: '按当前店铺和会话查看真实变更、消息引用及执行结果，不复制正文或补造历史人员。' },
-  overview: { feature: 'F01–F31、F33–F38', ownership: '本地、平台编排及其他服务，逐功能区分', api: 'M01／M02收取数据，M03发送，M04／M05同步阅读；取消订单使用Cancellation对接能力', trigger: '进入站内信，默认显示列表与对话。', result: '7组37项能力覆盖查找、阅读、客服协作、回复内容、发送、辅助处理、关联资料及订单操作。' },
+  overview: { feature: 'F01–F31、F33–F39', ownership: '本地、平台编排及其他服务，逐功能区分', api: 'M01／M02收取数据，M03发送，M04／M05同步阅读；取消订单使用Cancellation对接能力', trigger: '进入站内信，默认显示列表与对话。', result: '7组38项能力覆盖查找、阅读、客服协作、回复内容、发送、辅助处理、关联资料及订单操作。' },
   filters: { feature: 'F03、F04', ownership: '本地查询', api: 'M01／M02仅是已同步消息的数据来源，不逐次调用eBay查询', trigger: '编辑顶部条件后点击查询；只看我的仅立即应用当前客服条件。', result: '应用条件、回首页并清勾选；同条件或、不同条件且，未提交条件不进入批量范围。' },
   header: { feature: 'F07、F11、F12', ownership: '本地展示与客服协作', trigger: '打开消息，查看标题、身份、店铺、处理分类及最近处理人。', result: '显示目标消息主题和当前状态的反向快捷动作；处理按钮直接展示。' },
   layout: { feature: 'F01', ownership: '本地', trigger: '点击列表、对话、资料开关或收展目录。', result: '至少保留一个工作窗，顶部始终可恢复；不改会话、订单选择和草稿。' },
@@ -257,12 +257,27 @@ content.sellerCancellationConfirm = {
   fact: '已确认',
   rules: ['确认弹窗展示订单、原因「买家要求取消」及整单取消和退款影响。展示OMS订单处理状态、实际发货数量、仓库执行和逐包出库明细。', '包裹明细显示编号、发货仓、出库状态及已有跟踪号，明确区分无包裹与待核实。跟踪号只供查询。', '已发货或仓库执行未结束及不明时，弹窗只供查看。提交前重新校验。', '取消结果在既有列表查看，发起方为卖家。原型使用虚构记录和回执，生产查询、创建、权限及互斥等待联调。'],
 }
+guides.reship = {
+  feature: 'F39', ownership: '站内信、售后单管理与 OMS',
+  trigger: '在买家来信的更多菜单选择重发订单。',
+  result: '按当前来信关联订单或所选同店买家历史订单登记重发售后单，送运营审核后进入补寄流程。',
+  errors: ['历史订单须由客服明确选择。来源、商品、数量或权限未核实，无法提交。'],
+}
+guides.reshipForm = { ...guides.reship!, trigger: '按平台订单号选择补寄原订单，填写该单各商品的重发数量、售后原因及内部备注，核对摘要后提交。' }
+guides.reshipRecords = { ...guides.reship!, trigger: '在当前来信的相关资料概览或售后页签点击售后单号。', result: '进入本次重发售后单详情，查询审核与补寄进度。' }
+content.reship = {
+  section: '59-按买家站内信重发订单',
+  rules: ['当前来信关联订单与同店买家历史订单分组展示，客服可按平台订单号搜索。未关联订单的买家来信也可显式选历史订单，跨店订单仅供历史资料查询。', '商品及系统 SKU 来自本次选择的 OMS 原订单，切换选单需重新填写。原来信保存沟通来源，继续使用原回复上下文。', '可重发数量取原单订购数扣除同一原单商品已从站内信登记的数量，退货申请与纠纷来源的重发单单独列出供核对。', '客服核对原订单及各行数量后提交待审核售后单，运营审核通过后生成 OMS 待审核的补寄手工订单。'],
+}
+content.reshipForm = content.reship
+content.reshipRecords = content.reship
 export function mailAnnotation(id: string, title: string): 原型标注 {
   const key = id === 'ai-reply' ? 'ai' : id === 'packageContents' ? 'orderContents' : id
   const entry = content[key] ?? { section: '1-功能定位', rules: ['当前为本地交互评审方案，真实业务规则与接口需后续确认。'] }
   const guide = guides[key]
   const anchor = `oms.ebay.messages.${id}`
   const sellerCancellation = id === 'sellerCancellation' || id === 'sellerCancellationConfirm'
+  const reship = guide?.feature === 'F39'
   return {
     id: anchor,
     分类: entry.category ?? '交互',
@@ -270,17 +285,17 @@ export function mailAnnotation(id: string, title: string): 原型标注 {
     说明: guide ? `${guide.feature}｜${guide.ownership}。${guide.result}` : entry.rules[0] ?? title,
     路由: '/oms/ebay-service/messages',
     锚点: anchor,
-    版本: sellerCancellation ? '1.13 / 2026-11-24' : id === 'overview' ? '1.12 / 2026-11-24' : '1.11 / 2026-11-24',
+    版本: reship || id === 'overview' ? '1.16 / 2026-12-07' : sellerCancellation ? '1.13 / 2026-11-24' : '1.11 / 2026-11-24',
     状态: '待评审',
     事实等级: id === 'operationLogs' ? '合理假设' : entry.fact ?? '合理假设',
-    prd引用: ['PRD/eBay客服时间通用规范.md', ...new Set([`PRD/eBay站内信功能PRD.md#${entry.section}`, 'PRD/eBay站内信功能PRD.md#12-功能结构与清单', ...(guide?.api ? ['PRD/eBay站内信功能PRD.md#61-对接范围与接口映射'] : []), ...(sellerCancellation ? ['PRD/eBay取消订单申请功能PRD.md#55-卖家按站内信发起取消'] : []), ...(id === 'filters' ? ['PRD/列表筛选组件规范.md'] : []), ...(id === 'operationLogs' ? ['PRD/eBay客服操作日志通用规范.md'] : []), ...(['templates', 'batchReply'].includes(id) ? ['PRD/消息模板管理功能PRD.md'] : [])])],
+    prd引用: ['PRD/eBay客服时间通用规范.md', ...new Set([`PRD/eBay站内信功能PRD.md#${entry.section}`, 'PRD/eBay站内信功能PRD.md#12-功能结构与清单', ...(guide?.api ? ['PRD/eBay站内信功能PRD.md#61-对接范围与接口映射'] : []), ...(sellerCancellation ? ['PRD/eBay取消订单申请功能PRD.md#55-卖家按站内信发起取消'] : []), ...(reship ? ['PRD/售后单管理功能PRD.md'] : []), ...(id === 'filters' ? ['PRD/列表筛选组件规范.md'] : []), ...(id === 'operationLogs' ? ['PRD/eBay客服操作日志通用规范.md'] : []), ...(['templates', 'batchReply'].includes(id) ? ['PRD/消息模板管理功能PRD.md'] : [])])],
     触发方式: guide ? [guide.trigger] : undefined,
     成功结果: guide ? [guide.result] : undefined,
     交互规则: entry.rules.flatMap(rule => rule.split('。').filter(Boolean).map(sentence => `${sentence}。`)),
     异常处理: guide?.errors,
     数据来源: [...(guide ? [`归属：${guide.ownership}。${guide.api ? `接口依赖：${guide.api}。` : '本动作不调用eBay站内信接口。'}`] : []), '当前使用本地虚构消息和关联资料；真实eBay、文件、翻译／AI与生产OMS服务尚未接入。业务按钮不使用模拟措辞，不表示已经执行真实外部动作。'],
     权限与审计: ['生产按组织、店铺及角色校验查看与操作范围；本地变更与发送留操作日志；普通阅读不记业务日志，平台阅读回写的必要接口结果另行技术追溯。服务端权限及持久审计尚未接入。'],
-    验收要点: sellerCancellation ? ['已有买家待响应申请准确打开原详情。已发货、仍有未结束执行和履约待核实时弹窗只读，禁用确认并显示实际原因。核对逐包明细、空态及来源缺失。通过资格校验并经客服确认后只生成一条卖家取消记录。'] : [`按${guide?.feature ?? '对应功能'}核对触发范围、结果和异常；接口参数、频率及返回边界见PRD第6节。`, 'V1.1补全功能归属与交互标注。V0.12交互验收见原型/eBay站内信确认方案验收2026-10-29.md，不能替代真实接口联调。'],
+    验收要点: reship ? ['客服选择已关联原单及本次补寄商品后，重复确认仅生成一份待审核售后单。从原来信可以回看审核和 OMS 补寄订单进度。'] : sellerCancellation ? ['已有买家待响应申请准确打开原详情。已发货、仍有未结束执行和履约待核实时弹窗只读，禁用确认并显示实际原因。核对逐包明细、空态及来源缺失。通过资格校验并经客服确认后只生成一条卖家取消记录。'] : [`按${guide?.feature ?? '对应功能'}核对触发范围、结果和异常；接口参数、频率及返回边界见PRD第6节。`, 'V1.1补全功能归属与交互标注。V0.12交互验收见原型/eBay站内信确认方案验收2026-10-29.md，不能替代真实接口联调。'],
   }
 }
 

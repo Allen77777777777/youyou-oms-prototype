@@ -10,6 +10,8 @@ const props = defineProps<{
   returnSummary?: ReturnType<typeof afterSaleReturnSummary>
   viewable: boolean
   label?: string
+  heading?: string
+  showOriginalOrder?: boolean
 }>()
 const router = useRouter()
 const hasReturnSale = computed(() => props.records.some(sale => sale.kind === '退货'))
@@ -47,14 +49,15 @@ function openSale(sale: AfterSaleRecord) {
 </script>
 
 <template>
-  <section class="linked-sales" :aria-label="label || '关联售后单'">
-    <header><h3>关联售后单</h3><span v-if="viewable" class="sale-count">{{ records.length }} 笔</span></header>
+  <section class="linked-sales" :aria-label="label || heading || '关联售后单'">
+    <header><h3>{{ heading || '关联售后单' }}</h3><span v-if="viewable" class="sale-count">{{ records.length }} 笔</span></header>
     <p v-if="!viewable" class="muted">当前人员无权查看该店铺的售后单</p>
     <template v-else>
       <div v-for="(sale, index) in records" :key="`${sale.no}-${index}`" class="sale-link">
         <button v-if="unambiguousSaleNos.has(sale.no)" type="button" class="link-button" @click="openSale(sale)">{{ sale.no }}</button>
         <span v-else>{{ sale.no || '售后单号未取得' }} · 关联待核查</span>
         <span>{{ sale.kind }}</span><span>{{ afterSaleResultPresentation(sale).text }}</span>
+        <span v-if="showOriginalOrder" class="original-order">补寄原订单 {{ sale.orderNo }}</span>
         <p v-if="hasInquiryRefundConflict(sale)" class="conflict">{{ inquiryRefundConflictMessage }}</p>
       </div>
       <div v-if="refundSummary.actualAmounts.length || refundSummary.hasUnverifiedRefund || hasReturnSale" class="sale-totals">
@@ -82,6 +85,7 @@ function openSale(sale: AfterSaleRecord) {
 .link-button:hover{text-decoration:underline}
 .muted{color:#68778a}
 .conflict{flex-basis:100%;color:#8a5a11}
+.original-order{flex-basis:100%;color:#526275}
 .sale-totals{display:flex;flex-wrap:wrap;gap:5px 16px;font-size:11px;line-height:1.7;margin-top:9px;padding-top:8px;border-top:1px solid #edf0f4;color:#647386}
 .sale-totals b{margin-left:4px;color:#3e5065;font-weight:500}
 </style>

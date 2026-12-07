@@ -21,6 +21,9 @@ import { disputeRecords } from '../eBay纠纷/模型'
 import { tickets, isTicketClosed, type TicketSource } from '../工单管理/会话'
 import { ticketViewTimeToUtc } from '../工单管理/时间存储'
 import { afterSaleRecords, canViewAfterSale } from '../售后单管理/会话'
+import { afterSaleSourceBuyer, afterSaleSourceLabel } from '../售后单管理/来源关联'
+import { afterSaleSourceId } from '../售后单管理/来源身份'
+import { afterSaleDisplayItems } from '../售后单管理/商品展示'
 import { buildBuyerProfile, type BuyerIdentity, type BuyerRecord } from './模型'
 
 const sourceKey = (kind: string, shopId: string, id: string) => JSON.stringify([kind, shopId, id])
@@ -146,13 +149,13 @@ export function getBuyerRecords(): BuyerRecord[] {
   }
   for (const row of afterSaleRecords.value) {
     if (!canViewAfterSale(row)) continue
-    const source = unique(returnSession.records.filter(item => item.shopId === row.shopId && item.id === row.returnId))
-    if (!source) continue
+    const buyerId = afterSaleSourceBuyer(row)
+    if (!buyerId) continue
     rows.push({ key: sourceKey('afterSale', row.shopId, row.no), category: 'afterSales', kind: 'afterSale', typeLabel: `售后单 · ${row.kind}`, shopId: row.shopId, shopName: row.shopName,
-      buyerId: source.buyerId, number: row.no, summary: row.items.map(item => item.title).join('、'), status: row.approval || row.executionResult,
+      buyerId, number: row.no, summary: afterSaleDisplayItems(row).map(item => item.title).join('、'), status: row.approval || row.executionResult,
       occurredAt: row.createdAt, updatedAt: row.reviewedAt || row.createdAt, pending: row.approval === '待审核',
       people: [{ label: '创建人', value: row.createdBy }],
-      relationLabel: `来源退货申请 ${row.returnId}`, location: { name: 'oms-ebay-after-sale-orders', query: { documentNo: row.no } } })
+      relationLabel: `来源${afterSaleSourceLabel(row).replace(/^eBay/, '')} ${afterSaleSourceId(row)}`, location: { name: 'oms-ebay-after-sale-orders', query: { documentNo: row.no } } })
   }
   for (const row of reviewSession.reviews) {
     const display = getReviewDisplay(row)

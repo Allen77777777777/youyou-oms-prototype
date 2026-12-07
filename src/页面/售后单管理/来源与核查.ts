@@ -8,6 +8,7 @@ import { afterSaleRecords, hasInquiryRefundConflict, type AfterSaleRecord } from
 import { afterSaleResultPresentation, inquiryRefundConflictMessage } from './办理结果'
 import { activeAfterSaleActor, canViewAfterSale, type AfterSaleActor } from './权限'
 import { resolveAfterSaleSource } from './来源关联'
+import { resolveMailAfterSaleSource } from '../eBay站内信/重发来源'
 import { afterSaleSourceId, afterSaleSourceKind, resolveInquiryAfterSaleSource } from './来源身份'
 
 export { resolveAfterSaleSource } from './来源关联'
@@ -24,6 +25,10 @@ export function refreshAfterSaleResult(
   if (!record || record.shopId !== input.shopId || afterSaleSourceKind(record) !== sourceKind || afterSaleSourceId(record) !== sourceId ||
       record.requestId !== input.requestId || record.orderNo !== input.orderNo || !canViewAfterSale(record, actor)) {
     return { ok: false, status: 'failed', message: '售后单不存在或没有当前店铺的核查权限' }
+  }
+  if (sourceKind === 'BUYER_MESSAGE' && (record.conversationId !== input.conversationId || record.buyerId !== input.buyerId ||
+      record.mailOrderId !== input.mailOrderId || (record.mailOrderSelection ?? 'current') !== (input.mailOrderSelection ?? 'current'))) {
+    return { ok: false, status: 'failed', message: '来源来信或所选原订单与原办理不一致' }
   }
   const source = resolveAfterSaleSource(record)
   const inquiry = sourceKind === 'INR_REQUEST' ? resolveInquiryAfterSaleSource(record) : undefined
@@ -44,6 +49,10 @@ export function refreshAfterSaleResult(
       sourceSucceededAt || previousSuccess)
   }
   try {
+    if (sourceKind === 'BUYER_MESSAGE') {
+      const mail = resolveMailAfterSaleSource(record)
+      return mail.issue ? finish('failed', mail.issue) : report(false)
+    }
     if (inquiry) {
       if (!inquiry.row) return finish('failed', `${inquiry.issue}；${retained}`)
       const attempt = record.inquiryRefundAttempts?.slice(-1)[0]

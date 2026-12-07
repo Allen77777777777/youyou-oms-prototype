@@ -14,6 +14,7 @@ import { 创建已发货详情演示 } from './已发货详情演示'
 import { 创建拆单重拆详情演示 } from './拆单重拆详情演示'
 import { 创建评价跟踪OMS演示 } from '../eBay评价/未收到评价OMS演示'
 import { 创建取消申请OMS演示 } from '../eBay取消订单申请/关联OMS演示'
+import { createMailReshipHistoryOrder } from '../eBay站内信/重发历史样例'
 import { 关联人工发货订单号, 人工发货组完整阻断原因, 校验人工发货方案, 保存人工发货方案, 校验多组合并发货方案, 保存多组合并发货方案, type 拆合发货上下文 } from './拆合发货模型'
 import { 核查发货仓库SKU, 查询人工方案库存 } from './拆合发货库存'
 import { 是手工订单, 手工发货条件阻断 } from '../手工订单/来源规则'
@@ -107,6 +108,7 @@ export const 共享订单 = ref<全渠道订单[]>([
   创建拆单重拆详情演示(创建作业样例, 演示路由),
   ...创建手工订单演示(演示路由[0]!),
   ...创建投保演示(创建作业样例, 演示路由[0]!),
+  createMailReshipHistoryOrder(演示路由[0]!),
 ])
 // 固定样例完整组装后只保存一次分配依据；后续读取和 SKU 主数据变化均不重算存量。
 for (const 订单 of 共享订单.value) 初始化订单处理人(订单, '2026-11-13T00:00:00Z')

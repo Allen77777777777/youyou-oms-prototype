@@ -17,6 +17,7 @@ import Detail from './售后单详情.vue'
 import ReviewDialog from './重发审核.vue'
 import PlatformState from './平台售后状态.vue'
 import { afterSaleSourceBuyer, afterSaleSourceLabel } from './来源关联'
+import { sameMailSourceBuyer, type MailSourceBuyer } from './来源身份'
 import { afterSaleResultOptions, afterSaleResultPresentation, afterSaleTrackingNumbers, inquiryRefundConflictMessage } from './办理结果'
 import { afterSaleDisplayItems } from './商品展示'
 import { afterSaleFailureSummary } from './失败原因'
@@ -26,7 +27,7 @@ const route = useRoute()
 const router = useRouter()
 const fields: 搜索字段[] = [
   { value: 'no', label: '售后单号' }, { value: 'returnId', label: '来源申请号' }, { value: 'inquiryId', label: '未收到货请求编号' },
-  { value: 'orderNo', label: '平台订单号' },
+  { value: 'messageId', label: '来源消息编号' }, { value: 'orderNo', label: '平台订单号' },
   { value: 'systemOrderNo', label: '原系统订单号' }, { value: 'sku', label: '系统 SKU' }, { value: 'manualOrderNo', label: '重发订单号' },
   { value: 'returnTracking', label: '退货跟踪号' },
 ]
@@ -40,6 +41,7 @@ const emptyFilters = () => ({
 })
 const draft = ref(emptyFilters())
 const applied = ref(emptyFilters())
+const sourceMessageScope = ref<MailSourceBuyer>()
 const error = ref('')
 const page = ref(1)
 const pageSize = ref(20)
@@ -60,12 +62,14 @@ function searchValue(row: AfterSaleRecord, field: string) {
   if (field === 'returnTracking') return afterSaleTrackingNumbers(row)
   if (field === 'returnId') return afterSaleSourceKind(row) === 'RETURN' ? afterSaleSourceId(row) : undefined
   if (field === 'inquiryId') return afterSaleSourceKind(row) === 'INR_REQUEST' ? afterSaleSourceId(row) : undefined
+  if (field === 'messageId') return afterSaleSourceKind(row) === 'BUYER_MESSAGE' ? afterSaleSourceId(row) : undefined
   if (field === 'orderNo' || field === 'systemOrderNo' || field === 'manualOrderNo') return row[field]
   return row.no
 }
 const filtered = computed(() => {
   const q = applied.value
   return visible.value.filter(row =>
+    (!sourceMessageScope.value || sameMailSourceBuyer(row, sourceMessageScope.value)) &&
     命中多选(q.shops, row.shopId) && 命中多选(q.kinds, row.kind) &&
     命中多选(q.results, afterSaleResultPresentation(row).group) &&
     (!q.reasons.length || row.items.some(item => q.reasons.includes(item.reason))) &&
@@ -94,6 +98,7 @@ watch(checked, row => { if (!row) clearSelection() })
 function query() {
   error.value = 校验字段搜索(draft.value.keyword, draft.value.mode) ?? 校验时间范围(draft.value.dates) ?? ''
   if (error.value) return
+  sourceMessageScope.value = undefined
   const value = draft.value
   clearSelection()
   applied.value = { ...value, shops: [...value.shops], kinds: [...value.kinds], reasons: [...value.reasons], results: [...value.results], dates: value.dates && [...value.dates] }
@@ -106,13 +111,20 @@ function close() {
   void router.replace({ path: route.path, query })
 }
 function showSourceRecords(row: AfterSaleRecord) {
-  const field = afterSaleSourceKind(row) === 'INR_REQUEST' ? 'inquiryId' : 'returnId'
+  const field = { RETURN: 'returnId', INR_REQUEST: 'inquiryId', BUYER_MESSAGE: 'messageId' }[afterSaleSourceKind(row)]
   draft.value = { ...emptyFilters(), shops: [row.shopId], field, mode: 'exact', keyword: afterSaleSourceId(row) }
   queue.value = '全部'
   query()
+  if (afterSaleSourceKind(row) === 'BUYER_MESSAGE') {
+    sourceMessageScope.value = { conversationId: row.conversationId, buyerId: row.buyerId, mailBuyerKey: row.mailBuyerKey }
+  }
 }
 function sourceCount(row: AfterSaleRecord) {
-  return recordsForSource(row.shopId, afterSaleSourceKind(row), afterSaleSourceId(row)).length
+  const kind = afterSaleSourceKind(row)
+  const records = recordsForSource(row.shopId, kind, afterSaleSourceId(row))
+  return kind === 'BUYER_MESSAGE'
+    ? records.filter(other => sameMailSourceBuyer(other, row)).length
+    : records.length
 }
 const reasonText = (row: AfterSaleRecord) => [...new Set(row.items.map(item => item.reason || '待补录'))].join('、') || '待补录'
 function returnQuantities(row: AfterSaleRecord) {

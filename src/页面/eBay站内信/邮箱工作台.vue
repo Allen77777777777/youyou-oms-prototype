@@ -16,6 +16,8 @@ import PanelToggle from './面板切换.vue'
 import MailSettings from './站内信设置.vue'
 import MailVerificationDialog from './发送核查弹窗.vue'
 import SellerCancellationReview from './取消订单核对弹窗.vue'
+import MailReshipDialog from './重发订单弹窗.vue'
+import type { MailReshipTarget } from './重发办理'
 import { registerMailAttempt, restartMailAttempt, ensureMailVerification, getMailBlockingReason, hasMailVerification } from './发送核查'
 import { canViewMail, canOperateMail, mailOperationReason, canAdminMailTags, type MailAction } from './权限与协作'
 import { getMessageOrderContext, getMessageOrders, getLastBusinessMessage } from './消息订单'
@@ -269,6 +271,20 @@ const handlerSummary = computed(() => current.value?.lastHandledBy ? `${current.
 const folderIcons: Record<string, typeof Message> = { inbox: Message, starred: Star, drafts: EditPen, outbox: Promotion, automated: Setting, failed: Warning, ebay: Bell, ignored: Hide }
 const folderRows = computed(() => mailboxFolders.map(f => { const entries = entriesForFolder(f.id); return { ...f, count: entries.length, pending: entries.filter(isEntryPending).length } }).filter(f => !session.onlyPendingFolders || f.pending > 0 || f.id === session.folder))
 const thread = ref<HTMLElement>(), translations = ref<string[]>([]), notesOnly = ref(false)
+const reshipOpen = ref(false)
+const relatedPanel = ref<InstanceType<typeof RelatedPanel>>()
+const reshipTarget = computed<MailReshipTarget | undefined>(() => {
+  const conversation = current.value
+  const message = currentEntry.value?.message
+  if (conversation?.source !== 'buyer' || message?.kind !== 'incoming' || message.notice || notesOnly.value || session.folder === 'drafts') return
+  return { shopId: conversation.shopId, conversationId: conversation.id, messageId: message.id, orderId: order.value?.id ?? '' }
+})
+function showSubmittedReship(no: string) {
+  reshipOpen.value = false
+  relatedPanel.value?.returnToConversation()
+  openContext('afterSales')
+  ElMessage.success(`重发售后单 ${no} 已提交审核`)
+}
 const headerTicketMessages = computed(() => {
   if (!current.value || notesOnly.value || session.folder === 'drafts') return []
   const displayedId = targetMessageId.value || (currentNotice.value && currentNoticeMessage.value?.id)
@@ -699,6 +715,7 @@ async function confirmBatch() {
   await Promise.all(jobs); batchRunning.value = false; selected.value = []
 }
 const buyerPageActive = useBuyerPageActive()
+watch([selectionKey, () => route?.fullPath, buyerPageActive, () => reshipTarget.value?.messageId], () => { reshipOpen.value = false })
 </script>
 
 <template>
@@ -795,6 +812,9 @@ const buyerPageActive = useBuyerPageActive()
                     <ElDropdownItem v-if="current.source === 'buyer' && !notesOnly && session.folder !== 'drafts'" divided @click="openSellerCancellation">
                       <span v-prototype="annotation('sellerCancellation', '按买家来信取消订单')">取消订单</span>
                     </ElDropdownItem>
+                    <ElDropdownItem v-if="reshipTarget" :disabled="!canOperateMail(current, 'process')" @click="reshipOpen = true">
+                      <span v-prototype="annotation('reship', '从买家来信重发订单')">重发订单</span>
+                    </ElDropdownItem>
                   </ElDropdownMenu>
                 </template>
               </ElDropdown>
@@ -819,11 +839,14 @@ const buyerPageActive = useBuyerPageActive()
         <div v-else-if="current.source === 'buyer'" class="mail-reply-unavailable">{{ current.canReply ? '当前人员没有该会话的回复或备注权限，可查看往来及关联资料。' : '该消息暂不支持回复，可查看已有往来及关联资料。' }}</div>
       </main>
       <main v-else-if="session.readerOpen" class="mail-empty-reader"><ElEmpty :description="sourceError || '选择一封信件开始处理'" :image-size="90" /></main>
-      <RelatedPanel v-if="session.contextOpen && current?.source === 'buyer'" :conversation="current" :message="readingMessage" :orders="session.orders.filter(o => canViewMail(o))" :show-identity="!session.readerOpen" v-model:active-tab="session.contextTab" :selected-order-id="session.selectedOrderId" @update:selected-order-id="selectOrder" @close="closeContext" />
+      <RelatedPanel v-if="session.contextOpen && current?.source === 'buyer'" ref="relatedPanel" :conversation="current" :message="readingMessage" :orders="session.orders.filter(o => canViewMail(o))" :show-identity="!session.readerOpen" v-model:active-tab="session.contextTab" :selected-order-id="session.selectedOrderId" @update:selected-order-id="selectOrder" @close="closeContext" />
       <aside v-else-if="session.contextOpen" class="mail-context-placeholder"><ElEmpty :description="current?.source === 'ebay' ? '平台通知没有关联买家资料' : '选择一封买家来信查看资料'" :image-size="70" /></aside>
     </div>
     <MailSettings v-model="settingsOpen" />
     <MailVerificationDialog v-if="verificationConversation && verificationMessage" v-model="verificationOpen" :conversation="verificationConversation" :message="verificationMessage" />
+    <MailReshipDialog v-if="reshipOpen && buyerPageActive && reshipTarget && current"
+      :target="reshipTarget" :buyer="current.buyerId" :shop="current.shopName"
+      @close="reshipOpen = false" @submitted="showSubmittedReship" />
     <SellerCancellationReview v-if="sellerCancellationTarget && sellerCancellationReviewOrder"
       :model-value="buyerPageActive" :order="sellerCancellationReviewOrder" :buyer="sellerCancellationTarget.buyer"
       :block-reason="sellerCancellationReviewBlock"

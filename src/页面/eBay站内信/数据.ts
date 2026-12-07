@@ -1,5 +1,6 @@
 import type { ContextDataset, ContextRecord, Conversation, MailMessage, RelatedOrder } from './类型'
 import { snapshotConversationSkus } from './会话处理人'
+import { createMailReshipHistorySummary } from './重发历史样例'
 
 // 本文件全部为虚构评审样例，不包含真实买家、店铺或平台记录。
 const time = (value: string) => `2026-10-${value}+08:00`
@@ -110,7 +111,20 @@ export function createRelatedOrders(): RelatedOrder[] {
     }
     return order
   })
-  return [first, second, history, candidate1, candidate2, unsynced, failed, unknown, otherShop, contextDemo, ...cancellationOrders]
+  // 与既有退货样例 003 共用已发货原单。当前来信明确关联整单，申请只涉及其中一件商品。
+  const reship = make('order-mail-reship', 'buyer_demo_r03')
+  reship.orderNo = 'DEMO-ORDER-1003'
+  reship.amount = '69.00'
+  reship.product = { title: '桌面阅读灯 · 暖白', sku: 'HOME-LAMP-03', quantity: 2 }
+  reship.platformProduct = { title: reship.product.title, sku: 'PLATFORM-HOME-LAMP-03' }
+  reship.items = [
+    { id: 'DEMO-RET-ORDER-LINE-DEMO-RT-003-1', title: reship.product.title, systemSku: reship.product.sku, platformSku: reship.platformProduct.sku, quantity: 2 },
+    { id: 'DEMO-RET-ORDER-LINE-DEMO-RT-003-2', title: '折叠收纳配件包', systemSku: 'DEMO-RET-ACCESSORY-3', platformSku: 'PLATFORM-DEMO-RET-ACCESSORY-3', quantity: 1 },
+  ]
+  reship.logistics = ready([{ ...record('CK-DEMO-RET-003', '原单包裹', '已出库', '桌面阅读灯与配件包已发货。'), trackingNumber: 'DEMO-ORIGINAL-SHIP-3' }])
+  reship.activity = []
+  return [first, second, history, candidate1, candidate2, unsynced, failed, unknown, otherShop, contextDemo, ...cancellationOrders, reship,
+    createMailReshipHistorySummary(demoBuyerKey(reship.buyerId))]
 }
 
 function incoming(id: string, buyer: string, body: string, at: string, translation: string): MailMessage {
@@ -269,7 +283,12 @@ export function createConversations(): Conversation[] {
     conversation.tags = ['cancellation']
     return conversation
   })
-  const conversations = [first, second, installation, presale, pending, unsynced, failed, unknown, ...additionalBuyers, contextDemo, messageOrders, checkRejected, ...cancellationConversations, ...notices]
+  const reship = makeBuyer(47, '商品破损，申请补寄', 'A storage accessory was damaged. Could you send a replacement?', '收纳配件包破损，可以帮我补寄一件吗？', 'order-mail-reship')
+  Object.assign(reship, { id: 'conv-mail-reship', buyerId: 'buyer_demo_r03', stage: 'afterSale', tags: [],
+    product: { title: '折叠收纳配件包', sku: 'DEMO-RET-ACCESSORY-3' },
+    buyerDataScope: { buyerKey: demoBuyerKey('buyer_demo_r03'), shopIds: ['shop-us'] }, updatedAt: exampleMessageAt })
+  Object.assign(reship.messages[0]!, { id: 'msg-mail-reship', sender: reship.buyerId, at: exampleMessageAt })
+  const conversations = [first, second, installation, presale, pending, unsynced, failed, unknown, ...additionalBuyers, contextDemo, messageOrders, checkRejected, ...cancellationConversations, reship, ...notices]
   // 只在样例已明确本次涉及的具体商品行时附上 SKU，供恢复自动分配。保留历史指派，不补造当时日志。
   snapshotConversationSkus(first, ['DEMO-BP-01'], false)
   snapshotConversationSkus(second, ['DEMO-DH-02'], false)

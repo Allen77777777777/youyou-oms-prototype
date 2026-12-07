@@ -4,6 +4,8 @@ import NumberCopy from '@/组件/单号复制.vue'
 import OrderContents from './商品包裹资料.vue'
 import RelatedTickets from './关联工单摘要.vue'
 import AfterSaleProgress from './售后办理摘要.vue'
+import LinkedAfterSales from '../售后单管理/关联售后单.vue'
+import { recordsForSource } from '../售后单管理/会话'
 import { getOrderAfterSalesContext } from './关联办理资料'
 import { getOrderItems } from './多商品包裹'
 import { computed, ref, watch } from 'vue'
@@ -64,6 +66,14 @@ const activities = computed(() => [...(displayOrder.value?.activity ?? [])].sort
   (读取排序时刻(right.at) ?? -Infinity) - (读取排序时刻(left.at) ?? -Infinity)))
 const afterSalesContext = computed(() => getOrderAfterSalesContext(displayOrder.value))
 const platformReturns = computed(() => afterSalesContext.value.returns)
+const messageReships = computed(() => {
+  const { conversation, message } = props
+  if (historyOrder.value || conversation.source !== 'buyer' || message?.kind !== 'incoming' || message.notice ||
+    message.sender !== conversation.buyerId || conversation.messages.filter(row => row.id === message.id).length !== 1) return []
+  return recordsForSource(conversation.shopId, 'BUYER_MESSAGE', message.id).filter(record =>
+    record.kind === '重发' && record.conversationId === conversation.id && record.buyerId === conversation.buyerId &&
+    (!record.mailBuyerKey || !conversation.buyerDataScope?.buyerKey || record.mailBuyerKey === conversation.buyerDataScope.buyerKey))
+})
 const sectionCount = (key: DatasetKey) => key === 'afterSales' ? afterSalesContext.value.count : getContextCount(displayOrder.value?.[key])
 const emptySections = computed(() => displayOrder.value ? sections.filter(section => sectionCount(section.key) === 0) : [])
 const overviewSections = computed(() => sections.filter(section => !emptySections.value.some(empty => empty.key === section.key)))
@@ -99,6 +109,7 @@ function toggleHistory() {
 }
 function viewHistoryOrder(id: string) { historyOrderId.value = id; historyTab.value = 'overview' }
 function returnToConversation() { historyOrderId.value = ''; historyTab.value = 'overview' }
+defineExpose({ returnToConversation })
 function datasetState(dataset: ContextDataset) {
   return { not_synced: '尚未同步', failed: '同步失败', forbidden: '无查看权限', ready: '已同步' }[dataset.state]
 }
@@ -159,6 +170,10 @@ function statusTone(value: string): 'success' | 'warning' | 'danger' | 'info' {
     </nav>
 
     <div id="mail-context-content" class="context-scroll" :role="displayOrder ? 'tabpanel' : undefined" :aria-labelledby="displayOrder ? `mail-context-tab-${displayTab}` : undefined" tabindex="0">
+      <div v-if="messageReships.length && (!displayOrder || displayTab === 'afterSales' || displayTab === 'overview')"
+        v-prototype="mailAnnotation('reshipRecords', '本封来信的重发售后单')">
+        <LinkedAfterSales :records="messageReships" viewable show-original-order heading="本封来信的重发售后单" />
+      </div>
       <template v-if="!displayOrder">
         <section v-if="linkedOrders.length > 1" class="context-empty"><ElIcon><Document /></ElIcon><h3>请选择当前订单</h3><p>当前消息已确认关联多笔订单。选择本次查看和回复使用的订单。</p></section>
         <section v-else class="context-empty"><ElIcon><Link /></ElIcon><h3>{{ associationTitle }}</h3><p>{{ associationDescription }}</p></section>
@@ -189,13 +204,13 @@ function statusTone(value: string): 'success' | 'warning' | 'danger' | 'info' {
             </template>
             <div v-else class="context-state" :class="{ 'state-unknown': displayOrder[section.key].state !== 'ready' }"><strong v-if="displayOrder[section.key].state !== 'ready'">{{ datasetState(displayOrder[section.key]) }}</strong><p>{{ datasetDescription(displayOrder[section.key], section.singular) }}</p></div>
           </section>
-          <div v-if="emptySections.length" class="context-empty-categories" aria-label="暂无记录的分类"><button v-for="section in emptySections" :key="section.key" type="button" :aria-label="`当前订单暂无${section.singular}记录，查看${section.label}`" @click="openTab(section.key)">{{ section.label }} <b>0</b></button></div>
+          <div v-if="emptySections.length" class="context-empty-categories" aria-label="暂无记录的分类"><button v-for="section in emptySections" :key="section.key" type="button" :aria-label="`当前订单暂无${section.singular}记录，查看${section.label}`" @click="openTab(section.key)">{{ section.key === 'afterSales' && messageReships.length ? '平台售后申请' : section.label }} <b>0</b></button></div>
           <section v-prototype="mailAnnotation('compactOverview', '概览信息密度与近期动态')" class="context-section recent-activity"><div class="section-heading"><h3>近期动态</h3><button type="button" class="context-link" @click="openTab('activity')">查看关联动态<ElIcon><ArrowRight /></ElIcon></button></div><ol v-if="activities.length" class="recent-events"><li v-for="record in activities.slice(0, 3)" :key="record.id"><span>{{ record.title }}</span><time>{{ timeLabel(record.at) }}</time></li></ol><p v-else class="context-muted">暂无关联动态</p></section>
         </template>
       </template>
 
       <section v-else-if="currentSection && currentDataset" v-prototype="mailAnnotation('relatedStatus', '资料状态与记录')" class="context-section records-section" :data-context-section="currentSection.key">
-        <div class="section-heading"><h3>{{ currentSection.label }}记录<span v-if="sectionCount(currentSection.key) !== null" class="section-count">{{ sectionCount(currentSection.key) }}</span></h3></div>
+        <div class="section-heading"><h3>{{ currentSection.key === 'afterSales' && messageReships.length ? '平台售后申请' : currentSection.label + '记录' }}<span v-if="sectionCount(currentSection.key) !== null" class="section-count">{{ sectionCount(currentSection.key) }}</span></h3></div>
         <p v-if="currentDataset.updatedAt" class="source-time" :title="`${currentDataset.updatedAt}（显示为北京时间）`">来源更新 {{ timeLabel(currentDataset.updatedAt) }}</p>
         <template v-if="currentSection.key === 'afterSales' && platformReturns.length">
           <div v-prototype="mailAnnotation('afterSaleProgress', '平台申请与内部办理进展')"><AfterSaleProgress :order="displayOrder!" /></div>

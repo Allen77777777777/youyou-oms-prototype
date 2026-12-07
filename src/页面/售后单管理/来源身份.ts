@@ -4,22 +4,34 @@ import type { DisputeRecord } from '../eBay纠纷/类型'
 import { 共享订单 } from '../订单处理/演示会话'
 import type { 全渠道订单 } from '../全渠道订单/类型'
 
-export type AfterSaleSourceKind = 'RETURN' | 'INR_REQUEST'
+export type AfterSaleSourceKind = 'RETURN' | 'INR_REQUEST' | 'BUYER_MESSAGE'
+export type MailOrderSelection = 'current' | 'history'
 export interface AfterSaleOrigin {
   shopId: string
   orderNo: string
   returnId: string
   sourceKind?: AfterSaleSourceKind
   sourceId?: string
+  conversationId?: string
+  mailOrderId?: string
+  mailOrderSelection?: MailOrderSelection
+  mailBuyerKey?: string
+  buyerId?: string
 }
 export type InquiryAfterSaleOrigin = Pick<AfterSaleOrigin, 'shopId' | 'orderNo'> & { sourceId: string }
+export type MailSourceBuyer = Pick<AfterSaleOrigin, 'conversationId' | 'buyerId' | 'mailBuyerKey'>
+
+export function sameMailSourceBuyer(left: MailSourceBuyer, right: MailSourceBuyer): boolean {
+  return Boolean(left.conversationId && left.buyerId && left.conversationId === right.conversationId && left.buyerId === right.buyerId &&
+    (!left.mailBuyerKey || !right.mailBuyerKey || left.mailBuyerKey === right.mailBuyerKey))
+}
 
 export function afterSaleSourceKind(record: Pick<AfterSaleOrigin, 'sourceKind'>): AfterSaleSourceKind {
   return record.sourceKind ?? 'RETURN'
 }
 
 export function afterSaleSourceId(record: Pick<AfterSaleOrigin, 'sourceKind' | 'sourceId' | 'returnId'>): string {
-  return afterSaleSourceKind(record) === 'INR_REQUEST' ? record.sourceId ?? '' : record.returnId
+  return afterSaleSourceKind(record) === 'RETURN' ? record.returnId : record.sourceId ?? ''
 }
 
 export function resolveInquiryAfterSaleSource(
@@ -35,7 +47,7 @@ export function resolveInquiryAfterSaleSource(
   return { row, issue: '' }
 }
 
-export interface InquiryAfterSaleLine { lineId: string; sku: string; title: string; maxQuantity: number }
+export interface AfterSaleSourceLine { lineId: string; sku: string; title: string; maxQuantity: number }
 
 export function resolveInquiryAfterSaleContext(row: DisputeRecord, orders: readonly 全渠道订单[] = 共享订单.value) {
   if (row.kind !== 'INR_REQUEST' || row.inquiry?.inquiryContentOnHold) return
@@ -44,7 +56,7 @@ export function resolveInquiryAfterSaleContext(row: DisputeRecord, orders: reado
       new Set(sourceLines.map(line => line.id)).size !== sourceLines.length) return
   const order = resolveDisputeOrderIdentity(row, orders)
   if (!order) return
-  const lines: InquiryAfterSaleLine[] = []
+  const lines: AfterSaleSourceLine[] = []
   for (const sourceLine of sourceLines) {
     const quantity = sourceLine.quantity
     if (!sourceLine.id.trim() || !sourceLine.orderLineId.trim() || quantity == null || !Number.isSafeInteger(quantity) || quantity < 1) return
