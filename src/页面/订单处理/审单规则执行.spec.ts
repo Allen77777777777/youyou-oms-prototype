@@ -36,6 +36,33 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('正式审单三种去向', () => {
+  it('首条自动审核的邮编拦截留在待审核，按改址后的有效邮编重新校验', () => {
+    共享规则.value = [{ ...自动, postalCodeLength: 8, priority: 1 }, 人工]
+    共享订单.value = [订单('邮编核对')]
+    const 单 = 共享订单.value[0]!
+    for (const 邮编 of ['01234', '', '12******']) {
+      单.address.postalCode = 邮编
+      const 试算 = 试算规则(共享规则.value, 单, '审单规则')
+      expect(试算.hit?.id).toBe(自动.id)
+      expect(试算.gates).toContainEqual(expect.stringContaining('收货邮编'))
+      expect(执行待审核规则轮次('立即执行')).toMatchObject({ 发货条件拦截: 1, 人工截留: 0, 未匹配转异常: 0 })
+      expect(单.processingStatus).toBe('待审核')
+      expect(单.reviews[单.reviews.length - 1]?.decisionNote).toContain('收货邮编')
+      expect(单.fulfillmentOrders).toHaveLength(0)
+    }
+    单.address.postalCode = ' 01A-2 3B '
+    expect(试算规则(共享规则.value, 单, '审单规则').gates).not.toContainEqual(expect.stringContaining('收货邮编'))
+    expect(执行待审核规则轮次('立即执行').审核通过).toBe(1)
+    expect(单.fulfillmentOrders).toHaveLength(1)
+  })
+  it('自动动作勾选的邮编位数不限制普通人工审核', () => {
+    共享规则.value = [{ ...自动, postalCodeLength: 8 }]
+    共享订单.value = [订单('人工核对邮编')]
+    const 单 = 共享订单.value[0]!
+    单.address.postalCode = '12345'
+    expect(执行待审核规则轮次('立即执行').发货条件拦截).toBe(1)
+    expect(执行演示审核(单.systemOrderNo, 当前版本(单.systemOrderNo)).成功).toBe(true)
+  })
   it('编辑为同值和随后拖动时，正式首命中与试算同步使用已保存顺序', () => {
     const 首条 = { ...克隆(人工), id: 'Z' }
     const 次条 = { ...克隆(自动), id: 'A' }

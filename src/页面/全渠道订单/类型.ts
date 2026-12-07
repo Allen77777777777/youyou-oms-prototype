@@ -272,6 +272,8 @@ export interface 全渠道订单 {
   blockReason?: string
   noShipmentReason?: string
   defaultRoute?: 订单路由
+  /** 本单发货方案的整单试算结果，沿用仓库返回的总费用及币种。 */
+  reviewFreightQuote?: Pick<import('../订单规则/比价分仓').运费试算报价, 'orderNo' | 'quoteId' | 'status' | 'inputSnapshot' | 'totalAmount' | 'currencyCode'>
   manualShippingPlan?: 人工发货方案
   ruleSplitDraft?: 规则拆单候选
   cancelledAt?: string

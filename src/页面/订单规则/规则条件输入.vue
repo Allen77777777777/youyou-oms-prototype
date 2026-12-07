@@ -25,6 +25,15 @@ const 无需输入 = computed(() => props.condition.operator === '存在' || pro
       <ElOption v-for="项 in 比价币种选项" :key="项.value" :label="项.label" :value="项.value" />
     </ElSelect>
   </div>
+  <div v-else-if="condition.field === 'estimatedShippingCost'" class="试算运费输入">
+    <ElInput v-model="condition.value" inputmode="decimal" aria-label="试算运费金额" placeholder="输入金额" maxlength="25" />
+    <ElSelect v-model="condition.currency" aria-label="试算运费币种" filterable placeholder="选择币种">
+      <ElOption v-for="项 in 比价币种选项" :key="项.value" :label="项.label" :value="项.value" />
+    </ElSelect>
+  </div>
+  <ElSelect v-else-if="condition.field === 'hasSystemNote'" v-model="condition.booleanValue" :aria-label="名称" placeholder="请选择是或否">
+    <ElOption label="是" :value="true" /><ElOption label="否" :value="false" />
+  </ElSelect>
   <DimensionVolume v-else-if="condition.field === 'productDimensions' || condition.field === 'volume'" :condition="condition" :index="index" :validate="validate" />
   <ProductRanges v-else-if="condition.field === 'warehouseSkuQuantity' || condition.field === 'lengthWidthHeight'" :condition="condition" :index="index" :validate="validate" />
   <RangeInput v-else-if="定义.kind === 'range'" :range="condition" :name="名称" :label="定义.label" :money="定义.money" :integer="定义.integer" :unit="定义.unit" :validate="validate" />
@@ -35,7 +44,7 @@ const 无需输入 = computed(() => props.condition.operator === '存在' || pro
   </div>
   <span v-else-if="无需输入" class="条件无需取值">无需填写内容</span>
   <div v-else-if="是否多行文本字段(condition.field)" class="多行字符条件"><ElInput v-model="condition.value" :aria-label="名称" type="textarea" :rows="3" :placeholder="多行占位" /><p>{{ 多行帮助 }}</p></div>
-  <BaseMultiSelect v-else-if="定义.kind === 'multi'" :model-value="读取条件多选值(condition)" :options="options" :ariaLabel="名称" :placeholder="`请选择${条件字段名[condition.field]}`" @update:model-value="condition.values = $event" />
+  <BaseMultiSelect v-else-if="定义.kind === 'multi'" :model-value="读取条件多选值(condition)" :options="options" :ariaLabel="名称" :placeholder="condition.field === 'orderFlags' ? '选择订单标志' : `请选择${条件字段名[condition.field]}`" @update:model-value="condition.values = $event" />
   <ElSelect v-else-if="定义.kind === 'select'" :model-value="condition.field === 'salesOwner' && !options.some(项 => 项.value === condition.value) ? undefined : condition.value" filterable :aria-label="名称" :placeholder="`请选择${条件字段名[condition.field]}`" @update:model-value="condition.value = $event">
     <ElOption v-for="项 in options" :key="项.value" :label="项.label" :value="项.value" />
   </ElSelect>
@@ -44,6 +53,7 @@ const 无需输入 = computed(() => props.condition.operator === '存在' || pro
 
 <style scoped>
 .投保门槛输入{display:grid;grid-template-columns:max-content minmax(100px,170px) minmax(110px,155px);gap:10px;align-items:center;justify-content:start}
+.试算运费输入{display:grid;grid-template-columns:minmax(75px,170px) minmax(104px,155px);gap:10px}
 .尺寸条件输入{display:flex;align-items:center;gap:10px;min-width:0}.尺寸条件输入>.el-input{min-width:0;flex:1}.范围连接,.条件单位{flex-shrink:0;font-size:12px;color:var(--yy-text-secondary)}.条件无需取值{display:flex;align-items:center;color:var(--yy-text-secondary);font-size:12px}.尺寸条件输入 :deep(.el-input-group__prepend){padding:0 10px;color:var(--yy-text-regular)}
 .地址字符条件{min-width:0;background:#f7f9fc;border-radius:4px;padding:14px}.地址字符标题{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--yy-text-regular)}.地址字符标题>.el-select{width:96px;flex:0 0 96px}.地址字符条件 p,.多行字符条件 p{margin:8px 0;font-size:12px;line-height:1.6;color:var(--yy-text-secondary)}.多行字符条件{min-width:0}.多行字符条件 p{margin-bottom:0}
 @media(max-width:1350px){.尺寸条件输入{gap:7px}.尺寸条件输入 :deep(.el-input-group__prepend){padding:0 6px}.范围条件输入{column-gap:16px}}

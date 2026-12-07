@@ -3,6 +3,7 @@ import type { 全渠道订单 } from '../全渠道订单/类型'
 import type { 渠道配置 } from '../仓配管理/物流渠道配置'
 import { 创建发货仓库选项 } from './规则仓库条件'
 import { 创建物流渠道选项 } from './规则渠道条件'
+import { 订单标志定义, 订单标志顺序 } from '../订单处理/订单标志模型'
 
 // 仅为用户授权的虚构占位；正式枚举由优优中台提供，配置保存稳定用户ID。
 export const 中台系统用户资料 = shallowRef([
@@ -48,7 +49,9 @@ export function 创建平台站点演示资料(): 平台站点资料[] {
 }
 export const 中台平台站点资料 = shallowRef<平台站点资料[]>(创建平台站点演示资料())
 export function 站点选择值(项: 平台站点资料): string { return JSON.stringify([项.platformCode, 项.id]) }
-export function 规则基础选项(field: 'platformCode' | 'siteCode' | 'storeId' | 'countryCode' | 'shippingWarehouse' | 'shippingChannel', orders: 全渠道订单[], channels: readonly 渠道配置[] = []) {
+export const 规则订单标志选项 = 订单标志顺序.map(code => ({ value: code, label: `${订单标志定义[code].text} · ${订单标志定义[code].name}` }))
+export function 规则基础选项(field: 'platformCode' | 'siteCode' | 'storeId' | 'countryCode' | 'shippingWarehouse' | 'shippingChannel' | 'orderFlags', orders: 全渠道订单[], channels: readonly 渠道配置[] = []) {
+  if (field === 'orderFlags') return 规则订单标志选项
   if (field === 'shippingWarehouse') return 创建发货仓库选项(channels)
   if (field === 'shippingChannel') return 创建物流渠道选项(channels)
   if (field === 'platformCode') return 规则平台资料

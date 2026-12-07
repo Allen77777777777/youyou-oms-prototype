@@ -6,20 +6,22 @@ import { 创建规则渠道样例, 读取分仓路由, 校验分仓路由, 校�
 import { 计算库龄分仓, type 候选库龄资料 } from './库龄分仓'
 import { 计算比价分仓, type 运费试算报价 } from './比价分仓'
 import type { 比价汇率快照 } from './比价汇率'
+import { 中台比价汇率快照 } from './比价汇率资料'
+import { 判断审单专属条件 } from './审单条件判定'
 import { 是否多选条件字段, 是否多行文本字段, 读取条件多选值, 读取条件多行值, 读取范围边界, 条件字段名, 校验条件配置, 解析条件定点值, type 条件字段, type 规则条件 } from './规则条件定义'
 import { 创建发货仓库选项, 读取发货仓库来源 } from './规则仓库条件'
 import { 创建物流渠道选项, 读取物流渠道来源, type 收件信息匹配上下文 } from './规则渠道条件'
 import { 是手工订单 } from '../手工订单/来源规则'
 import { 校验拆单动作, 校验拆单遗留配置, type 拆单动作配置 } from './拆单规则模型'
 import { 创建默认收件信息动作, 校验收件信息动作, type 收件信息动作配置 } from './收件信息规则模型'
-import { 投保条件字段, 收件信息条件字段 } from './规则条件定义'
+import { 投保条件字段, 收件信息条件字段, 是否审单专属条件 } from './规则条件定义'
 
 export type { 分仓路由动作 } from './规则路由'
 export type { 条件字段, 规则条件 } from './规则条件定义'
 export { 条件字段名 } from './规则条件定义'
 
 export type 规则类型 = '投保规则' | '审单规则' | '拆单规则' | '合单规则' | '分仓规则' | '订单标发规则' | '收件信息规则'
-export interface 订单规则 { id: string; name: string; type: 规则类型; enabled: boolean; priority: number; mode: '全部满足' | '任一满足'; conditions: 规则条件[]; action: string; routeAction?: 分仓路由动作; warehouseAction?: 分仓策略配置; shippingAction?: 标发时机配置; splitAction?: 拆单动作配置; recipientAction?: 收件信息动作配置; orderNote?: string; version: number; updatedAt: string; note: string }
+export interface 订单规则 { id: string; name: string; type: 规则类型; enabled: boolean; priority: number; mode: '全部满足' | '任一满足'; conditions: 规则条件[]; action: string; routeAction?: 分仓路由动作; warehouseAction?: 分仓策略配置; shippingAction?: 标发时机配置; splitAction?: 拆单动作配置; recipientAction?: 收件信息动作配置; postalCodeLength?: number; orderNote?: string; version: number; updatedAt: string; note: string }
 export const 规则优先级上限 = 999999
 export function 有效规则优先级(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 规则优先级上限
@@ -43,6 +45,19 @@ export type 审单动作 = '人工审核' | '自动审核'
 export function 读取审单动作(action: string): 审单动作 | undefined {
   if (action === '留在待审核') return '人工审核'
   if (action === '人工审核' || action === '自动审核') return action
+}
+export function 邮编位数配置错误(规则: 订单规则): string {
+  const 位数 = 规则.postalCodeLength
+  if (规则.type !== '审单规则' || 规则.action !== '自动审核' || 位数 === undefined) return ''
+  return Number.isSafeInteger(位数) && 位数 > 0 ? '' : '邮编位数须为正整数'
+}
+export function 审单邮编拦截原因(规则: 订单规则, 订单: 全渠道订单): string {
+  const 位数 = 规则.postalCodeLength
+  if (规则.type !== '审单规则' || 规则.action !== '自动审核' || 位数 === undefined) return ''
+  const 邮编 = typeof 订单.address?.postalCode === 'string' ? 订单.address.postalCode.trim() : ''
+  if (!邮编 || 邮编.includes('*')) return `收货邮编缺失或已脱敏，无法校验所需的 ${位数} 位`
+  const 实际位数 = [...邮编].length
+  return 实际位数 === 位数 ? '' : `收货邮编为 ${实际位数} 位，自动审核要求 ${位数} 位`
 }
 export const 规则动作: Record<规则类型, string[]> = { 投保规则: ['本包裹需要投保'], 收件信息规则: ['门牌号解析'], 审单规则: ['人工审核', '自动审核'], 拆单规则: ['按规则拆分包裹'], 合单规则: ['进入合单池'], 分仓规则: ['万邑通美西仓', '谷仓美东仓', '西邮波兰仓', '出口易德国仓', '4PX 巴西圣保罗仓'], 订单标发规则: 标发基础动作 }
 
@@ -85,6 +100,8 @@ function 校验动作附加配置(规则: 订单规则): string {
   const 标发错误 = 校验标发动作(规则)
   if (标发错误) return 标发错误
   if (规则.type === '审单规则' && !读取审单动作(规则.action)) return '请选择有效执行动作'
+  const 邮编错误 = 邮编位数配置错误(规则)
+  if (邮编错误) return 邮编错误
   if (规则.orderNote === undefined) return ''
   if (typeof 规则.orderNote !== 'string') return '订单备注格式无效'
   const 内容 = 规则.orderNote.trim()
@@ -107,6 +124,7 @@ export function 校验规则配置(规则: 订单规则, 全部规则: 订单规
   const 重复字段 = 重复条件字段(规则.conditions)
   if (重复字段) return `${条件字段名[重复字段] || '同一条件字段'}仅能配置一行，请在该条件中维护多个值`
   for (const 条件 of 规则.conditions) {
+    if (规则.type !== '审单规则' && 是否审单专属条件(条件.field)) return `${条件字段名[条件.field]}仅适用于审单规则`
     if (规则.type === '投保规则' && !投保条件字段.includes(条件.field)) return `投保规则不支持条件“${条件字段名[条件.field] || 条件.field}”，请删除后重新选择`
     if (条件.field === 'packageGoodsAmount' && 规则.type !== '投保规则') return '包裹商品金额条件仅适用于投保规则'
     if (规则.type === '收件信息规则' && !收件信息条件字段.includes(条件.field)) return '收件信息规则仅支持平台、店铺、本次请求收件地址及仓库物流条件'
@@ -161,7 +179,7 @@ function 读取条件来源(字段: 条件字段, 订单: 全渠道订单, 类�
   return { kind: 'text', value: value.trim() }
 }
 
-export function 计算规则命中(规则: 订单规则, 订单: 全渠道订单, 渠道: readonly 渠道配置[], 上下文?: 收件信息匹配上下文): { matched: boolean; pending: boolean; unknownFields: string[] } {
+export function 计算规则命中(规则: 订单规则, 订单: 全渠道订单, 渠道: readonly 渠道配置[], 上下文?: 收件信息匹配上下文, 汇率快照 = 中台比价汇率快照.value): { matched: boolean; pending: boolean; unknownFields: string[] } {
   if (规则.enabled && 规则.type === '投保规则') return { matched: false, pending: true, unknownFields: ['本次包裹及商品分配'] }
   const 不命中 = { matched: false, pending: false, unknownFields: [] }
   if (!规则.enabled || 规则.mode !== '全部满足' || !Array.isArray(规则.conditions) || !规则.conditions.length || 重复条件字段(规则.conditions)) return 不命中
@@ -171,6 +189,12 @@ export function 计算规则命中(规则: 订单规则, 订单: 全渠道订单
   const 未知字段 = new Set<string>()
   const 结果 = 规则.conditions.map((条件) => {
     if (校验条件配置(条件)) return false
+    if (是否审单专属条件(条件.field)) {
+      if (规则.type !== '审单规则') return false
+      const matched = 判断审单专属条件(条件, 订单, 汇率快照)
+      if (matched === undefined) 未知字段.add(条件字段名[条件.field])
+      return matched
+    }
     if (条件.field === 'shippingWarehouse' && !发货仓库选值有效(条件, 渠道)) { 未知字段.add(条件字段名[条件.field]); return undefined }
     if (条件.field === 'shippingChannel' && !物流渠道选值有效(条件, 渠道)) { 未知字段.add(条件字段名[条件.field]); return undefined }
     const 原值 = 读取条件来源(条件.field, 订单, 规则.type, 渠道, 规则.action, 上下文)
@@ -229,13 +253,16 @@ export function 计算规则命中(规则: 订单规则, 订单: 全渠道订单
 export function 命中规则(规则: 订单规则, 订单: 全渠道订单, 渠道: readonly 渠道配置[] = 创建规则渠道样例(), 上下文?: 收件信息匹配上下文): boolean {
   return 计算规则命中(规则, 订单, 渠道, 上下文).matched
 }
-export function 评估审单候选(规则: 订单规则, 全部规则: 订单规则[], 订单: 全渠道订单, 渠道: readonly 渠道配置[]) {
-  const 判定 = 计算规则命中(规则, 订单, 渠道)
+export function 评估审单候选(规则: 订单规则, 全部规则: 订单规则[], 订单: 全渠道订单, 渠道: readonly 渠道配置[], 汇率快照 = 中台比价汇率快照.value) {
+  const 判定 = 计算规则命中(规则, 订单, 渠道, undefined, 汇率快照)
   const configError = 规则.enabled ? 校验规则配置(规则, 全部规则, 渠道) : ''
+  if (判定.pending && 订单.manualShippingPlan?.kind === '拆分发货' && 订单.manualShippingPlan.createdByRule) {
+    return { ...判定, configError: `拆单后条件资料待核实（${判定.unknownFields.join('、')}），暂不继续匹配后续规则`, configBlocks: true }
+  }
   // 即使动作损坏，已知不满足的 AND 条件也能排除此单。eBay 履约状态依赖平台条件，不可拆开取值。
   const 明确范围外 = !!configError && 规则.mode === '全部满足' && Array.isArray(规则.conditions) && 规则.conditions.some(条件 => {
     if (条件.field === 'platformOrderStatus' || 校验条件配置(条件)) return false
-    const 单项 = 计算规则命中({ ...规则, action: '人工审核', orderNote: undefined, conditions: [条件] }, 订单, 渠道)
+    const 单项 = 计算规则命中({ ...规则, action: '人工审核', orderNote: undefined, conditions: [条件] }, 订单, 渠道, undefined, 汇率快照)
     return !单项.matched && !单项.pending
   })
   return { ...判定, matched: !configError && 判定.matched, configError, configBlocks: !!configError && !明确范围外 }
@@ -259,12 +286,16 @@ export function 试算规则(规则: 订单规则[], 订单: 全渠道订单, �
   const 候选 = 按规则优先级排序((JSON.parse(JSON.stringify(规则)) as 订单规则[]).filter(项 => 项.type === 类型))
   const 轨迹 = 候选.map(项 => ({
     rule: 项,
-    ...(类型 === '收件信息规则' ? 评估收件信息候选(项, 候选, 订单, 渠道, 收件上下文) : 类型 === '审单规则' ? 评估审单候选(项, 候选, 订单, 渠道) : { ...计算规则命中(项, 订单, 渠道), configError: '', configBlocks: false }),
+    ...(类型 === '收件信息规则' ? 评估收件信息候选(项, 候选, 订单, 渠道, 收件上下文) : 类型 === '审单规则' ? 评估审单候选(项, 候选, 订单, 渠道, 汇率快照) : { ...计算规则命中(项, 订单, 渠道), configError: '', configBlocks: false }),
   }))
   const 生效项 = 轨迹.find(项 => 项.matched || 项.configBlocks)
   const 首个命中 = 生效项?.matched ? 生效项.rule : undefined
   const 配置阻断 = 生效项?.configBlocks ? 生效项 : undefined
   const 门禁: string[] = []
+  if (首个命中?.type === '审单规则') {
+    const 邮编拦截 = 审单邮编拦截原因(首个命中, 订单)
+    if (邮编拦截) 门禁.push(邮编拦截)
+  }
   // 此处仅判定请求副本规则；付款、SKU、路由和发货资格仍由请求入口独立校验。
   if (类型 === '收件信息规则') {
     if (订单.fulfillmentMode !== '自配送') 门禁.push('平台履约订单不执行本期收件信息规则')

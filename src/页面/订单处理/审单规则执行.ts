@@ -1,7 +1,7 @@
 import { 是未匹配审单异常, type 全渠道订单 } from '../全渠道订单/类型'
 import { 渠道会话 } from '../仓配管理/仓配会话'
 import { 共享规则 } from '../订单规则/演示会话'
-import { 按规则优先级排序, 评估审单候选, 读取审单动作, type 订单规则 } from '../订单规则/规则逻辑'
+import { 按规则优先级排序, 评估审单候选, 读取审单动作, 审单邮编拦截原因, type 订单规则 } from '../订单规则/规则逻辑'
 import { 关联人工发货订单号, 人工发货组完整阻断原因 } from './拆合发货模型'
 import { 人工发货上下文, 共享订单, 当前版本, 提交审核轮次, 记录审核结论, 是售后重发订单, 未匹配异常重跑阻断原因, 创建作业样例, type 规则轮次来源, type 规则分流结果 } from './演示会话'
 import { 追加订单备注 } from './订单备注模型'
@@ -51,12 +51,8 @@ function 执行审单(待审: 全渠道订单[], 来源: 规则轮次来源): �
       let 配置拦截 = ''
       for (const 项 of 规则) {
         const 候选 = 评估审单候选(项, 共享规则.value, 订单, 渠道会话.value)
-        if (订单.manualShippingPlan?.kind === '拆分发货' && 订单.manualShippingPlan.createdByRule && 候选.pending) {
-          配置拦截 = `拆单后审单规则「${项.name}」条件资料待核实，暂不继续匹配后续规则。`
-          break
-        }
         if (候选.configBlocks) {
-          配置拦截 = `审单规则「${项.name}」配置待核实：${候选.configError}。本轮未完成，请修复后重新执行。`
+          配置拦截 = 候选.pending ? `审单规则「${项.name}」：${候选.configError}。` : `审单规则「${项.name}」配置待核实：${候选.configError}。本轮未完成，请修复后重新执行。`
           break
         }
         if (候选.matched) { 首条 = 项; break }
@@ -71,12 +67,16 @@ function 执行审单(待审: 全渠道订单[], 来源: 规则轮次来源): �
     if (判定.every(项 => 项.动作 === '自动审核')) {
       const 异常单 = 来源单.filter(是未匹配审单异常)
       const 命中说明 = 判定.map(({ 订单, 首条 }) => `${来源单.length > 1 ? 订单.systemOrderNo + '：' : ''}${是未匹配审单异常(订单) ? '原未匹配异常重新审单，' : ''}命中审单规则「${首条!.name}」，执行自动审核。`).join('')
+      const 邮编拦截 = 判定.flatMap(({ 订单, 首条 }) => {
+        const 原因 = 审单邮编拦截原因(首条!, 订单)
+        return 原因 ? [来源单.length > 1 ? `${订单.systemOrderNo}：${原因}` : 原因] : []
+      })
       const 首轮单 = 来源单.filter(订单 => 订单.initialReviewPending)
       for (const 订单 of 首轮单) delete 订单.initialReviewPending
       // 同步命令内先解除唯一的未匹配原因，再复用完整审核。资格跳过会回滚，不留下无审核的状态变更。
       for (const 订单 of 异常单) { 订单.processingStatus = '待审核'; delete 订单.reviewExceptionCode }
       const 原轮数 = 单.reviews.length
-      const 提交 = 提交审核轮次(单.systemOrderNo, 版本[单.systemOrderNo]!, '', 版本, { 来源, 命中说明 })
+      const 提交 = 提交审核轮次(单.systemOrderNo, 版本[单.systemOrderNo]!, '', 版本, { 来源, 命中说明, 邮编拦截 })
       const 结果 = 提交.成功 ? '审核通过' : 单.reviews.length > 原轮数 ? '发货条件拦截' : '跳过'
       if (结果 === '跳过') {
         for (const 订单 of 首轮单) 订单.initialReviewPending = true

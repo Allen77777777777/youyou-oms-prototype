@@ -23,6 +23,7 @@ import { 创建手工订单演示 } from '../手工订单/演示数据'
 import { 初始化订单处理人 } from './处理人模型'
 import { 订单正在等单 } from './自动合单状态'
 import { 共享规则 } from '../订单规则/演示会话'
+import { 审单运费输入快照 } from '../订单规则/审单条件判定'
 import { 准备包裹收件请求, 保存包裹收件请求, 创建包裹收件请求标识, 读取共同履约请求路由, 校验推仓请求收件资料, type 包裹收件请求准备 } from './请求收件准备'
 
 // 所有写操作只在本次浏览器会话内演示；订单详情与作业工作台引用同一主事实。
@@ -64,6 +65,14 @@ export function 创建作业样例(序号: number, 覆盖: Partial<全渠道订�
 }
 
 const 待审样例 = [1, 2, 3, 4, 5].map((序号) => 创建作业样例(序号))
+// 两笔独立的虚构仓库报价，固定为各自发货方案的整单结果。
+for (const [index, amount] of ['8.50', '12.00'].entries()) {
+  const order = 待审样例[index]!
+  order.reviewFreightQuote = {
+    orderNo: order.systemOrderNo, quoteId: `DEMO-REVIEW-QUOTE-${index + 1}`, status: '成功',
+    inputSnapshot: 审单运费输入快照(order), totalAmount: amount, currencyCode: 'USD',
+  }
+}
 待审样例[2]!.defaultRoute = undefined
 待审样例[3]!.items[0]!.systemSku = undefined
 待审样例[3]!.items[0]!.skuResolutionStatus = '缺失'
@@ -306,7 +315,7 @@ export function 执行异常人工审核(订单号: string, 期望版本: number
   return 提交审核轮次(订单号, 期望版本, 审核说明, undefined, undefined, true)
 }
 
-export function 提交审核轮次(订单号: string, 期望版本: number, 审核说明: string, 来源版本?: Record<string, number>, 规则轮次?: { 来源: 规则轮次来源; 命中说明: string }, 专项 = false): 命令结果 {
+export function 提交审核轮次(订单号: string, 期望版本: number, 审核说明: string, 来源版本?: Record<string, number>, 规则轮次?: { 来源: 规则轮次来源; 命中说明: string; 邮编拦截?: string[] }, 专项 = false): 命令结果 {
   const 审核类型 = 规则轮次 ? '自动审核' : '人工审核'
   const 触发来源 = 规则轮次 ? `${规则轮次.来源}审单规则` : 专项 ? '发货审核失败人工审核' : '手动审核'
   const 订单 = 共享订单.value.find(项 => 项.systemOrderNo === 订单号)
@@ -334,6 +343,7 @@ export function 提交审核轮次(订单号: string, 期望版本: number, 审�
     }
   }
   const 原因 = 专项 ? 专项人工审核阻断原因(订单) : 审核阻断原因(订单, 演示库存.value[订单号] ?? '充足')
+  if (规则轮次?.邮编拦截) 原因.push(...规则轮次.邮编拦截)
   const 通过 = !原因.length
   const 摘要 = [规则轮次?.命中说明, 方案 && `${方案.kind}方案 ${方案.id}；全部来源：${来源号.join('、')}。`, 通过
     ? `审核已通过，已生成${方案 ? 方案.packages.length : 1}张履约单并固化仓库及物流渠道，进入待推单。`

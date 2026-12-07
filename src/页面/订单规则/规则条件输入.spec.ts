@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { ElOption, ElRadio, ElRadioGroup, ElSelect } from 'element-plus'
@@ -86,7 +86,7 @@ describe('规则条件输入与表单联动', () => {
     const page = await 打开(草稿, 来源), row = 条件行(page, '产品数量')
     expect(row.text()).toContain('当产品总数量')
     row.getComponent(ElRadioGroup).vm.$emit('update:modelValue', 'sku'); await 稳定()
-    expect(row.text()).toContain('当SKU数量')
+    expect(row.text()).toContain('当平台 SKU 数量')
     expect(row.get<HTMLInputElement>('input[aria-label="第2项产品数量下限"]').element.value).toBe('1')
     await row.get('input[aria-label="第2项产品数量下限"]').setValue('1.5')
     await 按钮(page, '保存规则').trigger('click'); await 稳定()
@@ -96,7 +96,7 @@ describe('规则条件输入与表单联动', () => {
     const saved = 已保存(page)!
     expect(saved.conditions[1]).toMatchObject({ quantityMode: 'sku', value: '2', upperValue: '10' })
     const refill = await 打开(reactive(structuredClone(saved)), 来源)
-    expect(条件行(refill, '产品数量').text()).toContain('当SKU数量')
+    expect(条件行(refill, '产品数量').text()).toContain('当平台 SKU 数量')
     expect(JSON.stringify(来源)).toBe(before)
   })
 
@@ -127,17 +127,17 @@ describe('规则条件输入与表单联动', () => {
     expect(条件行(refill, '长宽高').get<HTMLInputElement>('input[aria-label="第2项长宽高高度下限"]').element.disabled).toBe(true)
   })
 
-  it.each<规则类型>(['审单规则', '订单标发规则', '分仓规则'])('%s目录按类型追加发货仓库，原四组24项不变且不提供关系选择', async type => {
+  it.each<规则类型>(['审单规则', '订单标发规则', '分仓规则'])('%s目录仅提供本类可配置条件，不提供关系选择', async type => {
     const { 草稿, 来源 } = 准备规则(type, true), page = await 打开(草稿, 来源)
     const groups = page.findAll('.可选分组')
     expect(groups.map(组 => ({ title: 组.get('h4').text(), labels: 组.findAll('.el-checkbox').map(项 => 项.text()) }))).toEqual([
       { title: '基础信息', labels: ['订单平台', '订单站点', '订单店铺'] },
-      { title: '物流信息', labels: ['收货国家', '收货省/州', '收货城市', '订单地址', '平台配送方式', ...(type === '分仓规则' ? [] : ['发货仓库'])] },
-      { title: '订单信息', labels: ['订单重量（kg）', '订单总金额范围', '客付运费范围', '买家留言', '商品单价金额范围'] },
-      { title: '货品信息', labels: ['产品尺寸', '仓库SKU', '平台SKU', '产品数量', '长宽高', '三边之和', '最长边', '次长边', '长+(宽+高)×2', '产品销售负责人', '材积范围'] },
+      { title: '物流信息', labels: ['收货国家', '收货省/州', '收货城市', '订单地址', '平台配送方式', ...(type === '分仓规则' ? [] : ['发货仓库']), ...(type === '审单规则' ? ['试算运费结果'] : [])] },
+      { title: '订单信息', labels: ['订单重量（kg）', '订单总金额范围', '客付运费范围', '买家留言', '商品单价金额范围', ...(type === '审单规则' ? ['是否有系统备注', '订单标志包含'] : [])] },
+      { title: '货品信息', labels: ['产品尺寸', '仓库SKU', '平台SKU', '产品数量', '长宽高', '三边之和', '最长边', '次长边', '长+(宽+高)×2', '产品销售负责人', '材积范围', ...(type === '审单规则' ? ['订单内系统 SKU 种类数'] : [])] },
     ])
     const labels = groups.flatMap(组 => 组.findAll('.el-checkbox').map(项 => 项.text()))
-    expect(labels).toHaveLength(type === '分仓规则' ? 24 : 25)
+    expect(labels).toHaveLength(type === '审单规则' ? 29 : type === '分仓规则' ? 24 : 25)
     expect(labels.filter(label => label === '发货仓库')).toHaveLength(type === '分仓规则' ? 0 : 1)
     expect(条件分组.flatMap(组 => 组.fields)).toHaveLength(24)
     expect(条件分组.flatMap(组 => 组.fields)).not.toContain('shippingWarehouse')
@@ -176,6 +176,69 @@ describe('规则条件输入与表单联动', () => {
     expect(page.emitted('save')).toHaveLength(1)
     expect(已保存(page)?.conditions.find(项 => 项.field === 'orderAmount')).toMatchObject({ operator: '介于', lowerEnabled: true, upperEnabled: true, value: '20.25', upperValue: '30.50', currency: 'EUR' })
     expect(JSON.stringify(来源)).toBe(来源快照)
+  })
+
+  it('系统 SKU 种类数问号在选择前后解释去重计数，支持点击、悬停与键盘', async () => {
+    const { 草稿, 来源 } = 准备规则(), page = await 打开(草稿, 来源)
+    const 名称 = '订单内系统 SKU 种类数'
+    const 选择器 = `button[aria-label="${名称}说明"]`
+    const 选择前 = page.get(`.可选分组 ${选择器}`)
+    const 说明 = (button: Pick<DOMWrapper<Element>, 'attributes'>) => document.getElementById(button.attributes('aria-describedby') ?? '')?.textContent
+    await 选择前.trigger('click')
+    await vi.waitFor(() => expect(说明(选择前)).toContain('不同平台 SKU 映射到同一系统 SKU 时只计 1 种'))
+    expect(草稿.conditions.some(项 => 项.field === 'systemSkuQuantity')).toBe(false)
+    await 选择前.trigger('keydown', { key: 'Escape' })
+    await vi.waitFor(() => expect(说明(选择前)).toBeUndefined())
+
+    await 勾选条件(page, 名称)
+    const row = 条件行(page, 名称), 问号 = row.get(选择器)
+    expect(row.findAll('.边界单位').map(单位 => 单位.text())).toEqual(['种', '种'])
+    await 问号.trigger('mouseenter')
+    await vi.waitFor(() => expect(说明(问号)).toContain('这笔订单共有 2 种系统 SKU（X、Y）'))
+    await 问号.trigger('mouseleave')
+    await vi.waitFor(() => expect(说明(问号)).toBeUndefined())
+    await 问号.trigger('focus')
+    await vi.waitFor(() => expect(说明(问号)).toContain('购买件数不影响结果'))
+    await 问号.trigger('keydown', { key: 'Escape' })
+    await vi.waitFor(() => expect(说明(问号)).toBeUndefined())
+  })
+
+  it('审单新增条件可设置、校验、保存并回填布尔否与标志代码', async () => {
+    const { 草稿, 来源 } = 准备规则(), page = await 打开(草稿, 来源)
+    for (const label of ['试算运费结果', '订单内系统 SKU 种类数', '是否有系统备注', '订单标志包含']) await 勾选条件(page, label)
+    const freight = 条件行(page, '试算运费结果')
+    const compare = 选择器(freight, '第2项比较方式')
+    expect(compare.findAllComponents(ElOption).map((option: VueWrapper) => (option.props() as { value: string }).value)).toEqual(['大于', '等于', '小于'])
+    await 选择值(freight, '第2项比较方式', '小于')
+    await freight.get('input[aria-label="试算运费金额"]').setValue('-1')
+    await 按钮(page, '保存规则').trigger('click')
+    expect(page.text()).toContain('试算运费金额须为非负数')
+    await freight.get('input[aria-label="试算运费金额"]').setValue('9.99')
+    await 按钮(page, '保存规则').trigger('click')
+    expect(page.text()).toContain('请选择试算运费门槛币种')
+    await 选择值(freight, '试算运费币种', 'EUR')
+    const quantity = 条件行(page, '订单内系统 SKU 种类数')
+    await 勾选边界(quantity, '第3项订单内系统 SKU 种类数启用下限', true)
+    await quantity.get('input[aria-label="第3项订单内系统 SKU 种类数下限"]').setValue('2')
+    await 按钮(page, '保存规则').trigger('click')
+    expect(page.text()).toContain('请选择是否有系统备注')
+    await 选择值(条件行(page, '是否有系统备注'), '第4项是否有系统备注', false)
+    const flags = 条件行(page, '订单标志包含')
+    const options = flags.getComponent(BaseMultiSelect).props('options')
+    expect(options).toContainEqual({ value: 'CANCEL', label: '消 · 取消提醒' })
+    expect(options).toContainEqual({ value: 'EBAY_MESSAGE', label: '信 · eBay 站内信' })
+    await 基础选择值(flags, ['CANCEL', 'EBAY_MESSAGE'])
+    await 按钮(page, '保存规则').trigger('click')
+    const saved = 已保存(page)!
+    expect(saved.conditions.slice(1)).toMatchObject([
+      { field: 'estimatedShippingCost', operator: '小于', value: '9.99', currency: 'EUR' },
+      { field: 'systemSkuQuantity', value: '2', lowerEnabled: true },
+      { field: 'hasSystemNote', booleanValue: false },
+      { field: 'orderFlags', values: ['CANCEL', 'EBAY_MESSAGE'] },
+    ])
+    const refill = await 打开(reactive(structuredClone(saved)), 来源)
+    expect(选择器(条件行(refill, '是否有系统备注'), '第4项是否有系统备注').props('modelValue')).toBe(false)
+    expect(条件行(refill, '订单标志包含').text()).toContain('消 · 取消提醒、信 · eBay 站内信')
   })
 
   it('范围未勾选时禁用控件，零值及严格比较可保存，取消边界保留原文与比较配置', async () => {

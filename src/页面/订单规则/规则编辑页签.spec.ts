@@ -66,6 +66,34 @@ beforeEach(() => {
 afterEach(() => { 页面?.unmount(); 页面 = undefined; 已用会话.forEach(丢弃规则草稿); 已用会话.clear(); 恢复(); document.body.innerHTML = ''; vi.restoreAllMocks() })
 
 describe('规则编辑应用内页签', () => {
+  it('自动审核可按需校验邮编位数，保存回显且切换人工后清除', async () => {
+    const rule = 共享规则.value[0]!
+    rule.enabled = false
+    const page = await 打开()
+    await 按钮(规则行(page, rule.name), '编辑').trigger('click'); await 稳定()
+    expect(page.find('.邮编配置').exists()).toBe(false)
+    await page.get('input[type="radio"][value="自动审核"]').setValue(true)
+    const 勾选 = () => page.get<HTMLInputElement>('.邮编配置 input[type="checkbox"]')
+    expect(勾选().element.checked).toBe(false)
+    await 勾选().setValue(true)
+    const 位数输入 = page.get<HTMLInputElement>('input[aria-label="邮编位数"]')
+    expect(位数输入.element.value).toBe('8')
+    await 位数输入.setValue('')
+    await 位数输入.trigger('change')
+    await 按钮(page, '保存规则').trigger('click')
+    expect(page.get('.邮编配置 [role="alert"]').text()).toContain('正整数')
+    await 位数输入.setValue('5')
+    await 位数输入.trigger('change')
+    await 按钮(page, '保存规则').trigger('click'); await 稳定()
+    expect(共享规则.value.find(项 => 项.id === rule.id)?.postalCodeLength).toBe(5)
+    expect(规则行(page, rule.name).text()).toContain('邮编须为5位')
+    await 按钮(规则行(page, rule.name), '编辑').trigger('click'); await 稳定()
+    expect(勾选().element.checked).toBe(true)
+    expect(page.get<HTMLInputElement>('input[aria-label="邮编位数"]').element.value).toBe('5')
+    await page.get('input[type="radio"][value="人工审核"]').setValue(true)
+    await 按钮(page, '保存规则').trigger('click'); await 稳定()
+    expect(共享规则.value.find(项 => 项.id === rule.id)?.postalCodeLength).toBeUndefined()
+  }, 15_000)
   it('新增打开独立页签且默认停用，空条件保存被拦截，取消关闭页签并丢弃草稿', async () => {
     const 前快照 = JSON.stringify({ rules: 共享规则.value, logs: 共享规则日志.value })
     const page = await 打开()

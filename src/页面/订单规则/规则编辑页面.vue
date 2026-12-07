@@ -72,7 +72,8 @@ async function 保存(保存项: 订单规则) {
   写入规则配置(保存项)
   const action = 原项 ? '编辑' : session.mode === 'copy' ? '复制' : '新增'
   const 优先级记录 = 原项 && 原项.priority !== 保存项.priority ? `优先级 ${原项.priority} → ${保存项.priority}` : `优先级 ${保存项.priority}`
-  记录规则操作(保存项, action, `${action}规则「${保存项.name}」；${保存项.enabled ? '启用' : '停用'}；${优先级记录}；${保存项.conditions.length} 项条件全部满足${保存项.type === '收件信息规则' ? `；${原项 ? `原配置：${收件信息动作摘要(原项.recipientAction)}；新配置：` : ''}${收件信息动作摘要(保存项.recipientAction)}` : 保存项.type === '拆单规则' ? `；${拆单配置摘要(保存项.splitAction, 渠道会话.value).join('；')}` : 保存项.type === '订单标发规则' ? `；${格式化标发动作(保存项)}` : 保存项.type === '分仓规则' ? `；${分仓配置摘要(保存项, 渠道会话.value).join('；')}` : `；${保存项.action}`}${原项 && 原项.name !== 保存项.name ? `；原名称：${原项.name}` : ''}`, 保存项.updatedAt)
+  const 邮编摘要 = 保存项.type === '审单规则' && 保存项.postalCodeLength !== undefined ? `；邮编位数校验 ${保存项.postalCodeLength} 位` : 原项?.postalCodeLength !== undefined ? '；已取消邮编位数校验' : ''
+  记录规则操作(保存项, action, `${action}规则「${保存项.name}」；${保存项.enabled ? '启用' : '停用'}；${优先级记录}；${保存项.conditions.length} 项条件全部满足${保存项.type === '收件信息规则' ? `；${原项 ? `原配置：${收件信息动作摘要(原项.recipientAction)}；新配置：` : ''}${收件信息动作摘要(保存项.recipientAction)}` : 保存项.type === '拆单规则' ? `；${拆单配置摘要(保存项.splitAction, 渠道会话.value).join('；')}` : 保存项.type === '订单标发规则' ? `；${格式化标发动作(保存项)}` : 保存项.type === '分仓规则' ? `；${分仓配置摘要(保存项, 渠道会话.value).join('；')}` : `；${保存项.action}${邮编摘要}`}${原项 && 原项.name !== 保存项.name ? `；原名称：${原项.name}` : ''}`, 保存项.updatedAt)
   ElMessage.success('规则已保存')
   await 结束编辑(session, editorPath)
 }

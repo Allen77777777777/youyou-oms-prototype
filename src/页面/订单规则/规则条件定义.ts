@@ -1,5 +1,5 @@
 import { 是否支持比价币种 } from './比价币种'
-import { 中台系统用户资料 } from './规则基础选项'
+import { 中台系统用户资料, 规则订单标志选项 } from './规则基础选项'
 import { 创建尺寸配置, 创建材积组, 校验尺寸配置, 校验材积配置, 尺寸配置摘要, 材积配置摘要, type 尺寸配置, type 材积组 } from './尺寸材积模型'
 
 export type 条件字段 =
@@ -7,9 +7,10 @@ export type 条件字段 =
   | 'countryCode' | 'platformShippingMethod' | 'orderAddress' | 'stateProvince' | 'city' | 'shippingWarehouse' | 'shippingChannel'
   | 'packageGoodsAmount' | 'orderWeight' | 'orderAmount' | 'transactionAmount' | 'orderShippingAmount' | 'buyerPaidShipping' | 'buyerMessage' | 'unitPrice'
   | 'productDimensions' | 'warehouseSku' | 'platformSku' | 'warehouseSkuQuantity' | 'specifiedWarehouseSku' | 'salesOwner' | 'volume'
+  | 'estimatedShippingCost' | 'systemSkuQuantity' | 'hasSystemNote' | 'orderFlags'
   | 'lengthWidthHeight' | 'dimensionSum' | 'longestSide' | 'secondSide' | 'lengthGirth'
   | 'storeName' | 'fulfillmentMode' | 'platformOrderStatus'
-export type 条件比较方式 = '大于' | '等于' | '不等于' | '包含' | '不包含' | '介于' | '存在' | '不存在'
+export type 条件比较方式 = '大于' | '等于' | '小于' | '不等于' | '包含' | '不包含' | '介于' | '存在' | '不存在'
 export interface 规则范围 {
   value: string
   upperValue?: string
@@ -23,6 +24,7 @@ export interface 规则条件 extends 规则范围 {
   field: 条件字段
   operator: 条件比较方式
   values?: string[]
+  booleanValue?: boolean
   widthValue?: string
   heightValue?: string
   dimensionRules?: 尺寸配置
@@ -51,11 +53,23 @@ const 投保条件分组: typeof 条件分组 = [
 ]
 export const 投保条件字段 = 投保条件分组.flatMap(组 => 组.fields)
 export const 收件信息条件字段: 条件字段[] = ['platformCode', 'storeId', 'countryCode', 'stateProvince', 'city', 'orderAddress', 'shippingWarehouse', 'shippingChannel']
+const 审单新增条件: Record<string, readonly 条件字段[]> = {
+  物流信息: ['estimatedShippingCost'],
+  订单信息: ['hasSystemNote', 'orderFlags'],
+  货品信息: ['systemSkuQuantity'],
+}
+const 审单专属字段: readonly 条件字段[] = Object.values(审单新增条件).flat()
+export function 是否审单专属条件(field: 条件字段) { return 审单专属字段.includes(field) }
 export function 读取可选条件分组(type: string): { title: string; fields: 条件字段[] }[] {
   if (type === '投保规则') return 投保条件分组
   if (type === '收件信息规则') return [{ title: '基础信息', fields: ['platformCode', 'storeId'] }, { title: '收件信息', fields: ['countryCode', 'stateProvince', 'city', 'orderAddress'] }, { title: '物流信息', fields: ['shippingWarehouse', 'shippingChannel'] }]
   if (type === '拆单规则') return 条件分组.map(组 => ({ ...组, fields: 组.fields.filter(field => field !== 'warehouseSku') }))
-  return 条件分组.map(组 => ({ ...组, fields: 组.title === '物流信息' && (type === '审单规则' || type === '订单标发规则') ? [...组.fields, 'shippingWarehouse'] : [...组.fields] }))
+  return 条件分组.map(组 => {
+    const fields = [...组.fields]
+    if (组.title === '物流信息' && (type === '审单规则' || type === '订单标发规则')) fields.push('shippingWarehouse')
+    if (type === '审单规则') fields.push(...(审单新增条件[组.title] ?? []))
+    return { ...组, fields }
+  })
 }
 export const 条件定义: Record<条件字段, 条件元数据> = {
   platformCode: { label: '订单平台', kind: 'multi' },
@@ -81,6 +95,10 @@ export const 条件定义: Record<条件字段, 条件元数据> = {
   warehouseSku: { label: '仓库SKU', kind: 'text' },
   platformSku: { label: '平台SKU', kind: 'text' },
   warehouseSkuQuantity: { label: '产品数量', kind: 'range', integer: true },
+  estimatedShippingCost: { label: '试算运费结果', kind: 'text', money: true },
+  systemSkuQuantity: { label: '订单内系统 SKU 种类数', kind: 'range', integer: true, unit: '种' },
+  hasSystemNote: { label: '是否有系统备注', kind: 'select' },
+  orderFlags: { label: '订单标志包含', kind: 'multi' },
   lengthWidthHeight: { label: '长宽高', kind: 'dimensionRange', unit: 'cm' },
   dimensionSum: { label: '三边之和', kind: 'range', unit: 'cm' },
   longestSide: { label: '最长边', kind: 'range', unit: 'cm' },
@@ -97,7 +115,7 @@ export const 条件定义: Record<条件字段, 条件元数据> = {
 export const 条件字段名 = Object.fromEntries(Object.entries(条件定义).map(([field, definition]) => [field, definition.label])) as Record<条件字段, string>
 export const 基础多选字段 = ['platformCode', 'siteCode', 'storeId'] as const
 export function 是否基础多选字段(field: unknown): field is typeof 基础多选字段[number] { return 基础多选字段.some(项 => 项 === field) }
-export const 多选条件字段 = [...基础多选字段, 'countryCode', 'shippingWarehouse', 'shippingChannel'] as const
+export const 多选条件字段 = [...基础多选字段, 'countryCode', 'shippingWarehouse', 'shippingChannel', 'orderFlags'] as const
 export function 是否多选条件字段(field: unknown): field is typeof 多选条件字段[number] { return 多选条件字段.some(项 => 项 === field) }
 export const 多行文本字段 = ['orderAddress', 'stateProvince', 'city', 'platformShippingMethod', 'buyerMessage', 'warehouseSku', 'platformSku'] as const
 export function 是否多行文本字段(field: unknown): field is typeof 多行文本字段[number] { return 多行文本字段.some(项 => 项 === field) }
@@ -117,6 +135,9 @@ export function 条件操作符(field: 条件字段): 规则条件['operator'][]
   const definition = 条件定义[field]
   if (!definition) return []
   if (field === 'packageGoodsAmount') return ['大于']
+  if (field === 'estimatedShippingCost') return ['大于', '等于', '小于']
+  if (field === 'orderFlags') return ['包含']
+  if (field === 'hasSystemNote') return ['等于']
   if (field === 'buyerMessage') return ['包含', '等于', '不等于', '不包含', '存在', '不存在']
   if (field === 'warehouseSku' || field === 'platformSku') return ['等于', '不等于', '包含', '不包含']
   if (是否多行文本字段(field)) return ['包含', '不包含']
@@ -134,7 +155,7 @@ export function 创建空条件(field: 条件字段): 规则条件 {
     ...(definition.kind === 'dimensions' ? { dimensionRules: 创建尺寸配置() } : {}),
     ...(definition.kind === 'volume' ? { volumeGroups: [创建材积组()] } : {}),
     ...(field === 'warehouseSkuQuantity' ? { quantityMode: 'total' as const, lowerInclusive: false, upperInclusive: false } : {}),
-    ...(['dimensionSum', 'longestSide', 'secondSide', 'lengthGirth'].includes(field) ? { lowerInclusive: false, upperInclusive: false } : {}),
+    ...(['systemSkuQuantity', 'dimensionSum', 'longestSide', 'secondSide', 'lengthGirth'].includes(field) ? { lowerInclusive: false, upperInclusive: false } : {}),
     ...(field === 'lengthWidthHeight' ? { dimensionRanges: { length: 创建尺寸边界(), width: 创建尺寸边界(), height: 创建尺寸边界() } } : {}),
   }
 }
@@ -176,6 +197,11 @@ export function 校验条件配置(condition: 规则条件): string {
     return condition.volumeGroups ? 校验材积配置(condition.volumeGroups) : '旧材积范围须选择计算方式并重新配置，请核对原值'
   }
   if (!条件操作符(condition.field).includes(condition.operator)) return '请选择有效比较方式'
+  if (condition.field === 'estimatedShippingCost') {
+    if (解析条件定点值(condition.value) === undefined) return '试算运费金额须为非负数，最多24位数字及6位小数'
+    return 是否支持比价币种(condition.currency) ? '' : '请选择试算运费门槛币种'
+  }
+  if (condition.field === 'hasSystemNote') return typeof condition.booleanValue === 'boolean' ? '' : '请选择是否有系统备注'
   if (condition.field === 'warehouseSkuQuantity' && condition.quantityMode !== undefined && !['total', 'sku'].includes(condition.quantityMode)) return '请选择有效的产品数量类型'
   if (condition.field === 'lengthWidthHeight') {
     if (!condition.dimensionRanges) return '请配置长宽高范围'
@@ -200,6 +226,7 @@ export function 校验条件配置(condition: 规则条件): string {
     const values = 读取条件多选值(condition)
     if (!values.length) return `至少填写一条完整条件（${definition.label}请至少选择一项）`
     if (new Set(values).size !== values.length) return `${definition.label}不能包含重复选项`
+    if (condition.field === 'orderFlags' && values.some(value => !规则订单标志选项.some(flag => flag.value === value))) return '请选择系统现有的订单标志'
     if (condition.field === 'shippingWarehouse' && values.some(value => {
       try { const scope: unknown = JSON.parse(value); return !Array.isArray(scope) || scope.length !== 3 || scope.some(id => typeof id !== 'string' || !id.trim() || id !== id.trim()) || JSON.stringify(scope) !== value }
       catch { return true }
@@ -234,7 +261,9 @@ export function 校验条件配置(condition: 规则条件): string {
 export function 格式化条件值(condition: 规则条件): string {
   const definition = 条件定义[condition.field]
   if (!definition || condition.operator === '存在' || condition.operator === '不存在') return ''
-  if (condition.field === 'packageGoodsAmount') return [文本(condition.value), 文本(condition.currency)].filter(Boolean).join(' ')
+  if (condition.field === 'packageGoodsAmount' || condition.field === 'estimatedShippingCost') return [文本(condition.value), 文本(condition.currency)].filter(Boolean).join(' ')
+  if (condition.field === 'hasSystemNote') return typeof condition.booleanValue === 'boolean' ? condition.booleanValue ? '是' : '否' : ''
+  if (condition.field === 'orderFlags') return 读取条件多选值(condition).map(code => 规则订单标志选项.find(flag => flag.value === code)?.label ?? `已失效选项（${code}）`).join('、')
   if (condition.field === 'productDimensions' && condition.dimensionRules) return 尺寸配置摘要(condition.dimensionRules)
   if (condition.field === 'volume' && condition.volumeGroups) return 材积配置摘要(condition.volumeGroups)
   if (condition.field === 'lengthWidthHeight') return condition.dimensionRanges ? ([['length', '长度'], ['width', '宽度'], ['height', '高度']] as const).map(([key, label]) => {
@@ -250,7 +279,7 @@ export function 格式化条件值(condition: 规则条件): string {
     const unit = definition.money && 文本(condition.currency) ? ` ${文本(condition.currency)}` : definition.unit && condition.field !== 'volume' ? ` ${definition.unit}` : ''
     if (边界.lowerEnabled) parts.push(`${边界.lowerInclusive ? '大于等于' : '大于'} ${文本(condition.value)}${unit}`)
     if (边界.upperEnabled) parts.push(`${边界.upperInclusive ? '小于等于' : '小于'} ${文本(condition.upperValue)}${unit}`)
-    return `${condition.field === 'warehouseSkuQuantity' ? `${condition.quantityMode === 'sku' ? 'SKU数量' : '总数量'}：` : ''}${parts.join('，且 ')}`
+    return `${condition.field === 'warehouseSkuQuantity' ? `${condition.quantityMode === 'sku' ? '平台 SKU 数量' : '总数量'}：` : ''}${parts.join('，且 ')}`
   }
   if (definition.kind === 'dimensions') return `${文本(condition.value)} × ${文本(condition.widthValue)} × ${文本(condition.heightValue)} ${definition.unit}`
   return 文本(condition.value)
