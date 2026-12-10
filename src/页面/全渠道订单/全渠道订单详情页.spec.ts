@@ -75,6 +75,33 @@ afterEach(() => {
 })
 
 describe('订单完整详情的业务事实展示', () => {
+  it('单独展示面单渠道，区分仓库供单、下单再选、预选及包裹实选', async () => {
+    const order = 测试订单()
+    order.processingStatus = '待审核'
+    const page = await 打开(order)
+    const 显示值 = () => 字段值(分区(page, 'fulfillment'), '面单渠道')
+    expect(显示值()).toContain('仓库提供')
+    expect(显示值()).toContain('当前物流渠道由仓库提供面单。')
+
+    const 独立仓路由: 订单路由 = { ...order.defaultRoute!, labelMode: '仓配分离' }
+    await page.setProps({ order: { ...order, defaultRoute: 独立仓路由 } })
+    expect(显示值()).toContain('下单时选择')
+
+    const 预选路由 = { ...独立仓路由, labelChannelId: 'DEMO-LABEL-API-US' }
+    await page.setProps({ order: { ...order, defaultRoute: 预选路由 } })
+    expect(显示值()).toContain('预选 · API 对接物流 · 美国标准配送（演示）')
+
+    await page.setProps({ order: { ...order, processingStatus: '待推单', defaultRoute: 预选路由, fulfillmentOrders: [{
+      fulfillmentOrderNo: 'FL-DETAIL-CHANNEL', status: '待执行', isActive: true, route: 预选路由, plannedQuantity: 1, shippedQuantity: 0,
+      temuLogistics: { no: 'LOG-DETAIL-CHANNEL', status: '下单成功', phase: '可推仓', createdAt: '', updatedAt: '', events: [], requestRef: 'DETAIL-REQUEST',
+        binding: { shopId: order.storeId, siteCode: 'US', serviceId: 'DEMO-LABEL-MANUAL-US', serviceName: '线下实选渠道', warehouseId: '', channelType: '自定义物流' },
+      },
+    }] } })
+    expect(显示值()).toContain('线下实选渠道')
+    expect(显示值()).toContain('本物流单最近一次提交所选的渠道。')
+    expect(显示值()).not.toContain('预选')
+  })
+
   it('手工来源展示业务用途与原单追溯，本地行号不冒充平台行号且空金额不显示零', async () => {
     const order = 测试订单()
     order.platformCode = '手工'; order.storeId = ''; order.storeName = ''; order.platformOrderNo = ''

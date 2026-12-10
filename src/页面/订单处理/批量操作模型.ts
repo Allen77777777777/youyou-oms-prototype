@@ -1,7 +1,9 @@
 import type { 全渠道订单, 订单路由 } from '../全渠道订单/类型'
-import { 共享订单, 仓库执行记录, 操作核查证据, 当前版本, 演示路由, 记录操作, type 仓库执行, type 命令结果 } from './演示会话'
+import { 共享订单, 仓库执行记录, 操作核查证据, 当前版本, 订单可选仓库物流, 解析订单面单渠道, 演示时间, 记录操作, type 仓库执行, type 命令结果 } from './演示会话'
 import { 追加订单备注 } from './订单备注模型'
 import { 平台发货条件已允许, 零出库阻断原因, 仓库执行结束阻断原因 } from './操作功能模型'
+import { 关闭未提交Temu物流单 } from './Temu仓配分离'
+import { 路由仓库键 } from './仓库物流选择模型'
 
 // 与本轮表单输入限制一致；仅约束本地命令，不代表正式生产原因字段定义。
 const 操作原因字数上限 = 2000
@@ -67,7 +69,7 @@ function 是命令结果(结果: 全渠道订单 | 命令结果): 结果 is 命�
 
 const 路由字段: Array<keyof 订单路由> = ['warehouse', 'warehouseProvider', 'warehouseAccount', 'shippingChannel', 'shippingChannelCode', 'labelMode']
 
-export function 执行演示修改仓库物流(订单号: string, 期望版本: number, 渠道代码: string, 原因: string): 命令结果 {
+export function 执行演示修改仓库物流(订单号: string, 期望版本: number, 渠道代码: string, 原因: string, 面单渠道ID = '', 仓库键?: string): 命令结果 {
   const 查找结果 = 查找可写订单(订单号, 期望版本)
   if (是命令结果(查找结果)) return 查找结果
   const 订单 = 查找结果
@@ -76,14 +78,26 @@ export function 执行演示修改仓库物流(订单号: string, 期望版本: 
   if (修改原因.length > 操作原因字数上限) return { 成功: false, 信息: `修改原因最多 ${操作原因字数上限} 字` }
   const 阻断 = 修改仓库物流阻断原因(订单)
   if (阻断.length) return { 成功: false, 信息: 阻断.join('；') }
-  const 路由 = 演示路由.find(项 => 项.shippingChannelCode === 渠道代码)
-  if (!路由 || 路由.labelMode !== '仓配一体' || 路由字段.some(字段 => !路由[字段]?.trim())) return { 成功: false, 信息: '请选择已有的有效仓配一体仓库物流组合' }
+  const 路由候选 = 订单可选仓库物流(订单).filter(项 => 项.shippingChannelCode === 渠道代码 && (!仓库键 || 路由仓库键(项) === 仓库键))
+  const 路由 = 路由候选.length === 1 ? 路由候选[0] : undefined
+  if (!路由 || 路由字段.some(字段 => !路由[字段]?.trim())) return { 成功: false, 信息: '请选择适用于该订单的有效仓库物流组合' }
   if (操作核查证据.value[订单号]?.路由适用 === false) return { 成功: false, 信息: '所选仓库物流不适用于该订单，请核对目的地及商品' }
-  if (路由字段.every(字段 => 订单.defaultRoute?.[字段] === 路由[字段])) return { 成功: false, 信息: '仓库物流未变化，无需重复修改' }
+  const 面单候选 = 解析订单面单渠道(订单, 路由)
+  if (typeof 面单候选 === 'string') return { 成功: false, 信息: 面单候选 }
+  const 面单渠道 = 面单候选.find(项 => 项.id === 面单渠道ID)
+  if (面单渠道ID && !面单渠道) return { 成功: false, 信息: '所选面单渠道不适用于该订单，请重新选择' }
   const 原路由 = 订单.defaultRoute
+  if (路由字段.every(字段 => 原路由?.[字段] === 路由[字段]) &&
+      原路由?.shippingChannelId === 路由.shippingChannelId &&
+      (原路由?.labelChannelId || '') === 面单渠道ID) return { 成功: false, 信息: '仓库物流未变化，无需重复修改' }
+  const 原面单候选 = 原路由?.labelChannelId ? 解析订单面单渠道(订单, 原路由) : []
+  const 原面单名称 = Array.isArray(原面单候选) ? 原面单候选.find(项 => 项.id === 原路由?.labelChannelId)?.name : undefined
+  const 面单说明 = 原路由?.labelMode === '仓配分离' || 路由.labelMode === '仓配分离'
+    ? `；面单渠道：${原路由?.labelMode === '仓配分离' ? 原面单名称 || 原路由.labelChannelId || '下单时选择' : '仓库提供'} → ${路由.labelMode === '仓配分离' ? 面单渠道?.name || '下单时选择' : '仓库提供'}`
+    : ''
   // 只更新订单头默认路由，已有履约单及仓库执行不改写。
-  订单.defaultRoute = { ...路由 }
-  记录操作(订单, '修改仓库物流', `订单默认路由：${原路由 ? `${原路由.warehouse} / ${原路由.warehouseAccount} / ${原路由.shippingChannel}` : '未设置'} → ${路由.warehouse} / ${路由.warehouseAccount} / ${路由.shippingChannel}；原因：${修改原因}。仅本地演示。`)
+  订单.defaultRoute = 面单渠道 ? { ...路由, labelChannelId: 面单渠道.id } : { ...路由 }
+  记录操作(订单, '修改仓库物流', `订单默认路由：${原路由 ? `${原路由.warehouse} / ${原路由.warehouseAccount} / ${原路由.shippingChannel}` : '未设置'} → ${路由.warehouse} / ${路由.warehouseAccount} / ${路由.shippingChannel}${面单说明}；原因：${修改原因}。仅本地演示。`)
   return { 成功: true, 信息: '已修改订单仓库物流，订单保持待审核', 对象号: 订单号 }
 }
 
@@ -100,7 +114,10 @@ export function 执行演示不发货(订单号: string, 期望版本: number, �
   const 原状态 = 订单.processingStatus
   const 原阻断 = 订单.blockReason
   const 终止履约 = 订单.fulfillmentOrders.filter(履约 => 履约.isActive)
-  for (const 履约 of 终止履约) { 履约.isActive = false; 履约.status = '已终止' }
+  for (const 履约 of 终止履约) {
+    关闭未提交Temu物流单(履约, 演示时间())
+    履约.isActive = false; 履约.status = '已终止'
+  }
   delete 订单.reviewExceptionCode
   订单.processingStatus = '不发货'
   订单.noShipmentReason = 终止原因

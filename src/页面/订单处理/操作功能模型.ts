@@ -7,6 +7,7 @@ import { 共享规则 } from '../订单规则/演示会话'
 import { 保存包裹投保, 投保副本一致 } from './履约投保'
 import { 创建推单出库快照 } from '../仓配管理/三方仓出库模型'
 import { 准备包裹收件请求, 保存包裹收件请求, 创建包裹收件请求标识, 读取共同履约请求路由, 校验推仓请求收件资料 } from './请求收件准备'
+import { Temu原购单尚有效, 关闭未提交Temu物流单, 当前Temu推仓面单, Temu本包平台已发货 } from './Temu仓配分离'
 
 /** 只处理本地虚构核查证据；真实 API、权限与持久审计未接入。 */
 export function 订单关联仓库执行(订单: 全渠道订单): 仓库执行[] {
@@ -52,6 +53,7 @@ export function 仓库执行结束阻断原因(订单: 全渠道订单): string[
   if (执行.some(项 => 项.状态 === '下单失败' && 操作核查证据.value[订单.systemOrderNo]?.原请求未生效 === false)) 原因.push('原失败请求是否生效尚未明确，请先核查')
   if (订单.fulfillmentOrders.some(项 => 项.status === '执行中' && !执行.some(仓单 => 仓单.履约单号 === 项.fulfillmentOrderNo && !仓单.待核查 && ['下单失败', '已取消'].includes(仓单.状态)))) 原因.push('执行中的履约缺少仓库明确结束证据，请先核查原请求')
   if (操作核查证据.value[订单.systemOrderNo]?.计划可停止 === false) 原因.push('尚有发货计划无法停止，请先核实原执行')
+  if (Temu原购单尚有效(订单)) 原因.push('原 Temu 购单已提交，请先核实原运单及其作废结果')
   return 原因
 }
 
@@ -65,7 +67,8 @@ function 发货资料阻断原因(订单: 全渠道订单, 履约?: 履约单摘
   if (证据?.发货资料有效 === false || 订单.items.some(行 => !行.systemSku || 行.skuResolutionStatus !== '成功')) 原因.push('商品映射或发货资料尚未修复')
   if (!订单.address.fullName?.trim() || !订单.address.countryCode?.trim() || !订单.address.addressLine1?.trim()) 原因.push('收件信息不满足发货要求')
   const 路由 = 履约?.route ?? 订单.defaultRoute
-  if (!路由 || [路由.warehouse, 路由.warehouseProvider, 路由.warehouseAccount, 路由.shippingChannel, 路由.shippingChannelCode].some(项 => !项?.trim()) || 路由.labelMode !== '仓配一体' || 证据?.路由适用 === false) 原因.push('发货方案不完整、不可用或不适用于订单')
+  if (!路由 || [路由.warehouse, 路由.warehouseProvider, 路由.warehouseAccount, 路由.shippingChannel, 路由.shippingChannelCode].some(项 => !项?.trim()) ||
+    (路由.labelMode !== '仓配一体' && (!履约 || !当前Temu推仓面单(订单, 履约))) || 证据?.路由适用 === false) 原因.push('发货方案不完整、不可用或不适用于订单')
   if ((演示库存.value[订单.systemOrderNo] ?? '充足') !== '充足') 原因.push('库存不足，或库存结果尚未核实')
   if (!真实剩余有效(订单)) 原因.push('剩余发货范围未核实，或当前没有需要 OMS 发货的数量')
   return 原因
@@ -111,6 +114,8 @@ export function 重新推单阻断原因(执行: 仓库执行): string[] {
     if (证据?.原请求未生效 !== true) 原因.push('原推单是否生效尚未明确，请先同步仓库状态，不能重新推单')
     if (证据?.失败已修复 !== true) 原因.push(`原失败原因尚未解决：${执行.原因 || '请核实实际修复结果'}`)
     if (!履约?.isActive || 证据?.原方案有效 !== true || !Number.isInteger(履约.plannedQuantity) || 履约.plannedQuantity <= 0 || 履约.plannedQuantity !== 来源待发总量) 原因.push('发货方案已变化或未核实，请先退回待审核')
+    if (履约?.route.labelMode === '仓配分离' && (!执行.temuLabel || JSON.stringify(当前Temu推仓面单(订单, 履约)) !== JSON.stringify(执行.temuLabel) ||
+      (订单.platformOrderStatus !== '2' && !Temu本包平台已发货(订单, 履约)))) 原因.push('原 Temu 面单与本次履约或平台状态不一致，须先核查')
     原因.push(...零出库阻断原因(订单), ...发货资料阻断原因(订单, 履约))
     if (证据?.范围无重叠 === false || 证据?.范围已核清 === false || 订单关联仓库执行(订单).some(项 => 项 !== 执行 && (项.待核查 || !['下单失败', '已取消'].includes(项.状态)))) 原因.push('存在其他发货执行或未明结果，请先同步并核查')
   }
@@ -208,7 +213,10 @@ function 查仓单(出库单号: string, 版本表?: Record<string, number>): �
 }
 
 function 停止旧方案(订单: 全渠道订单) {
-  for (const 履约 of 订单.fulfillmentOrders.filter(项 => 项.isActive)) { 履约.isActive = false; 履约.status = '已终止' }
+  for (const 履约 of 订单.fulfillmentOrders.filter(项 => 项.isActive)) {
+    关闭未提交Temu物流单(履约, 演示时间())
+    履约.isActive = false; 履约.status = '已终止'
+  }
 }
 
 export function 执行演示重新推单(出库单号: string, 版本表: Record<string, number>, 修复说明: string): 命令结果 {
@@ -308,7 +316,8 @@ export function 同步演示仓库状态(出库单号: string, 操作人 = '演�
   const 阻断 = 同步仓库状态阻断原因(查找)
   if (阻断.length) return { 成功: false, 信息: 阻断.join('；') }
   const 来源 = 仓单来源订单(查找)
-  const 结果 = 来源.map(订单 => 操作核查证据.value[订单.systemOrderNo]?.同步结果).find(项 => 项 && 项 !== '正常')
+  const 证据结果 = 来源.map(订单 => 操作核查证据.value[订单.systemOrderNo]?.同步结果).find(项 => 项 && 项 !== '正常')
+  const 结果 = 证据结果 ?? (查找.temuLabel && 查找.状态 === '待出库' ? '已出库' : undefined)
   if (结果 === '查询失败') return { 成功: false, 信息: '同步失败，请稍后重试。保留原状态', 对象号: 出库单号 }
   if (结果 === '未查到' || 查找.履约单号 === 'FL-DEMO-260912-8') return { 成功: false, 信息: '暂未查询到仓库出库单，请核实原推单结果。不能据此直接重新推单', 对象号: 出库单号, 待核查: true }
   if (结果 === '未知') return { 成功: false, 信息: '仓库结果尚未核实，请联系仓库核查', 对象号: 出库单号, 待核查: true }
@@ -324,7 +333,10 @@ export function 同步演示仓库状态(出库单号: string, 操作人 = '演�
   if (['待出库', '出库异常', '已出库'].includes(查找.状态)) 查找.三方仓出库单号 ??= `WH-DEMO-${查找.履约单号}`
   for (const 订单 of 来源) {
     const 履约 = 订单.fulfillmentOrders.find(项 => 项.fulfillmentOrderNo === 查找.履约单号)!
-    if (查找.状态 === '已出库' && 结果 === '已出库') { 履约.shippedQuantity = 履约.plannedQuantity; 履约.shippedAt = 演示时间(); 履约.trackingNumber ??= `DEMO-TRACK-${查找.履约单号}`; 履约.status = '已发货' }
+    if (查找.状态 === '已出库' && 结果 === '已出库') {
+      履约.shippedQuantity = 履约.plannedQuantity; 履约.shippedAt = 查找.更新时间
+      履约.trackingNumber ??= 查找.temuLabel?.trackingNumber ?? `DEMO-TRACK-${查找.履约单号}`; 履约.status = '已发货'
+    }
     else if (履约.isActive && 查找.状态 === '待出库') 履约.status = '执行中'
     const 有效 = 订单.fulfillmentOrders.filter(项 => 项.isActive)
     const 正常主链 = ['待推单', '待发货'].includes(订单.processingStatus ?? '') && 平台发货条件已允许(订单)

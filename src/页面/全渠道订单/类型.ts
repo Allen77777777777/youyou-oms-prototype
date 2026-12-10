@@ -40,6 +40,8 @@ export interface 订单商品行 {
   platformSku?: string
   platformVariant?: string
   platformItemTitle?: string
+  platformLineStatusRaw?: string
+  fulfillmentMode?: 履约模式
   orderedQuantity: number
   systemSku?: string
   systemItemName?: string
@@ -78,6 +80,7 @@ export interface 订单路由 {
   shippingChannelCode: string
   shippingChannelId?: string
   labelMode: '仓配一体' | '仓配分离'
+  labelChannelId?: string
 }
 
 /** 本地人工拆合发货方案；不修改来源订单商品、数量、金额或平台事实。 */
@@ -124,6 +127,8 @@ export interface 规则拆单候选 {
 }
 
 export interface 履约单摘要 {
+  /** 本轮原型的 Temu 物流单及面单证据，按当次履约保留历史。 */
+  temuLogistics?: import('../订单处理/Temu仓配分离').Temu物流单
   insuranceRequired?: boolean | null
   insuranceDecision?: import('../订单规则/投保规则判定').投保判断快照
   insurancePendingRules?: import('../订单规则/规则逻辑').订单规则[]
@@ -232,6 +237,8 @@ export type 收件信息请求处理记录 = 订单收件处理记录 & { trigge
 
 export interface 全渠道订单 {
   systemOrderNo: string
+  /** 本地原型的只读沙盒快照标识。 */
+  prototypeSource?: 'temuSandbox'
   platformCode: 平台代码
   storeId: string
   storeName: string
@@ -239,6 +246,8 @@ export interface 全渠道订单 {
   platformOrderNo: string
   platformOrderType?: string
   platformOrderStatus?: string
+  /** 只在受控虚构卖家自发货样例上提供站点及包装资料。 */
+  temuShippingDemo?: import('../订单处理/Temu仓配分离').Temu演示包裹
   orderType: string
   manualOrder?: {
     scenario: '线下销售' | '寄样赠送' | '售后补寄' | '其他'
@@ -249,7 +258,7 @@ export interface 全渠道订单 {
     /** 由已审核的商家重发决定创建；普通手工订单不设置。 */
     afterSaleNo?: string
   }
-  fulfillmentMode: 履约模式
+  fulfillmentMode: 履约模式 | '混合履约' | undefined
   processingStatus?: 订单处理状态
   handlerAssignment?: 订单处理人分配
   initialReviewPending?: true

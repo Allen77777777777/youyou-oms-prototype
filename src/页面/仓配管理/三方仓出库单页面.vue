@@ -60,6 +60,11 @@ async function 复制单号(no: string, label: string) {
 function 来源可查看(no: string) { return 共享订单.value.some(order => order.systemOrderNo === no) }
 function 查看订单(no: string) { if (来源可查看(no)) { 详情打开.value = false; void router.push({ name: 'oms-all-order-detail', params: { systemOrderNo: no } }) } }
 function 查看履约(row: 仓配单据) { const no = d(row).sourceOrders.find(s => 来源可查看(s.systemOrderNo))?.systemOrderNo; if (no) { 详情打开.value = false; void router.push({ path: '/oms/self-fulfillment/processing', query: { systemOrderNo: no } }) } }
+function 查看平台物流单(row: 仓配单据) {
+  if (!row.submittedPlatformLabel) return
+  详情打开.value = false
+  void router.push({ name: 'oms-logistics-orders', query: { logisticsOrderNo: row.submittedPlatformLabel.logisticsOrderNo, fulfillmentOrderNo: row.fulfillment } })
+}
 function 查看标发(row: 仓配单据) { 详情打开.value = false; void router.push({ path: '/oms/self-fulfillment/shipping-confirmation', query: { fulfillmentOrderNo: row.fulfillment } }) }
 function 原因文案(text: string) {
   const known: Record<string, string> = {
@@ -185,6 +190,15 @@ watch(() => route.query.outboundId, id => {
       <ElAlert v-if="详情单据.status === '出库异常'" title="请联系海外仓处理出库异常" description="仓库处理完成后，请同步仓库状态获取最新出库结果。" type="warning" :closable="false" show-icon /><nav class="详情页签" aria-label="出库详情页签"><button v-for="item in ['基本信息', '商品明细', '实际发运', '状态时间线', '请求与核查']" :key="item" :class="{ active: 详情页签 === item }" @click="详情页签 = item">{{ item }}</button></nav>
       <section v-if="详情页签 === '基本信息'" v-prototype="出库标注('detail.snapshot')" class="详情内容">
         <h3>仓储与路由</h3><ElDescriptions :column="2" border><ElDescriptionsItem label="履约单号">{{ 详情单据.fulfillment }}</ElDescriptionsItem><ElDescriptionsItem label="出库状态">{{ 详情单据.status }}</ElDescriptionsItem><ElDescriptionsItem label="仓储服务商">{{ 详情单据.provider }}</ElDescriptionsItem><ElDescriptionsItem label="发货仓库">{{ 详情单据.warehouse }}</ElDescriptionsItem><ElDescriptionsItem label="仓库账号">{{ 详情单据.account }}</ElDescriptionsItem><ElDescriptionsItem label="仓库原始状态">{{ 详情.warehouseStatusRaw || '—' }}</ElDescriptionsItem><ElDescriptionsItem label="物流渠道">{{ 详情单据.channel }}</ElDescriptionsItem><ElDescriptionsItem label="渠道代码">{{ 详情单据.channelCode }}</ElDescriptionsItem><ElDescriptionsItem label="面单获取模式">{{ 详情单据.labelMode === '仓库回传' ? '仓配一体' : 详情单据.labelMode }}</ElDescriptionsItem></ElDescriptions>
+        <template v-if="详情单据.submittedPlatformLabel">
+          <h3>随仓单提交的面单</h3>
+          <ElDescriptions :column="2" border>
+            <ElDescriptionsItem label="OMS 物流单号"><ElButton link type="primary" @click="查看平台物流单(详情单据)">{{ 详情单据.submittedPlatformLabel.logisticsOrderNo }}</ElButton></ElDescriptionsItem>
+            <ElDescriptionsItem label="包裹号">{{ 详情单据.submittedPlatformLabel.packageSn }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="随单跟踪号">{{ 详情单据.submittedPlatformLabel.tracking }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="面单文件">{{ 详情单据.submittedPlatformLabel.labelFileRef }}</ElDescriptionsItem>
+          </ElDescriptions>
+        </template>
         <div v-prototype="出库标注('detail.times')" class="详情时间信息"><h3>时间信息 <small>北京时间</small></h3><ElDescriptions :column="2" border><ElDescriptionsItem label="创建时间">{{ 详情单据.createdAt || '—' }}</ElDescriptionsItem><ElDescriptionsItem label="推仓时间">{{ 详情.submittedAt || '—' }}</ElDescriptionsItem><ElDescriptionsItem label="受理时间">{{ 详情.acceptedAt || '—' }}</ElDescriptionsItem><ElDescriptionsItem label="首次作业时间">{{ 详情.operationStartedAt || '—' }}</ElDescriptionsItem><ElDescriptionsItem label="完成出库时间">{{ 详情.shippedAt || '—' }}</ElDescriptionsItem><ElDescriptionsItem label="最后同步时间">{{ 详情.lastSyncedAt || '—' }}</ElDescriptionsItem><ElDescriptionsItem label="最近更新时间" :span="2">{{ 详情单据.updatedAt || '—' }}</ElDescriptionsItem></ElDescriptions></div>
         <h3>来源订单 <small>{{ 详情.sourceOrders.length }} 单</small></h3><ElTable :data="详情.sourceOrders" border><ElTableColumn label="系统订单号" min-width="185"><template #default="{ row }"><ElButton v-if="来源可查看(row.systemOrderNo)" link type="primary" @click="查看订单(row.systemOrderNo)">{{ row.systemOrderNo }}</ElButton><span v-else>{{ row.systemOrderNo }}</span></template></ElTableColumn><ElTableColumn prop="platformOrderNo" label="平台订单号" min-width="190" /><ElTableColumn prop="platform" label="平台" width="110" /><ElTableColumn prop="shop" label="店铺" min-width="180" /></ElTable>
         <h3>收件信息</h3><RecipientSummary v-if="详情.recipient" :address="详情.recipient" /><ElEmpty v-else description="暂无收件快照" :image-size="60" />

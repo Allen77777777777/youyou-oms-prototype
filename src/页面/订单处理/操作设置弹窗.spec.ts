@@ -290,20 +290,21 @@ describe('操作设置弹窗的对象范围与提交确认', () => {
     expect(wrapper.emitted('result')).toBeUndefined()
   })
 
-  it('28条待审核批量无需审核说明也可提交，普通拦截留痕且部分履约不代替人工核查', async () => {
+  it('待审核批量无需审核说明也可提交，普通拦截留痕且部分履约不代替人工核查', async () => {
     const orders = 共享订单.value.filter(order => !order.manualOrder && order.fulfillmentMode === '自配送' && order.processingStatus === '待审核')
-    expect(orders).toHaveLength(28)
+    const temu = orders.find(order => order.systemOrderNo === 'OMS-DEMO-TEMU-LABEL-01')!
+    const eligibleCount = orders.filter(order => order.platformOrderStatus !== 'IN_PROGRESS').length
     const 原轮数 = new Map(orders.map(order => [order.systemOrderNo, order.reviews.length]))
     const rows: 作业行[] = orders.map(order => ({ key: order.systemOrderNo, order, stage: '待审核' }))
     const wrapper = await 打开组件('审核', rows, true)
-    expect(wrapper.get('.范围摘要').text()).toContain('共 28 个对象')
-    expect(wrapper.get('.范围摘要').text()).toContain('可处理 26 个')
+    expect(wrapper.get('.范围摘要').text()).toContain(`共 ${orders.length} 个对象`)
+    expect(wrapper.get('.范围摘要').text()).toContain(`可处理 ${eligibleCount} 个`)
     expect(wrapper.findAll('textarea').map(item => item.attributes('aria-label'))).toEqual(['审核说明'])
     expect(已禁用(wrapper, '确认审核')).toBe(false)
     await 按钮(wrapper, '确认审核').trigger('click')
     await flushPromises()
     const results = wrapper.emitted('result')![0]![1] as Array<{ key: string; result: { 成功: boolean } }>
-    expect(results).toHaveLength(28)
+    expect(results).toHaveLength(orders.length)
     for (const order of orders) {
       if (order.platformOrderStatus === 'IN_PROGRESS') {
         expect(order.reviews).toHaveLength(原轮数.get(order.systemOrderNo)!)
@@ -311,6 +312,8 @@ describe('操作设置弹窗的对象范围与提交确认', () => {
         expect(order.fulfillmentOrders).toHaveLength(0)
       } else expect(order.reviews).toHaveLength(原轮数.get(order.systemOrderNo)! + 1)
     }
+    expect(results.find(item => item.key === temu.systemOrderNo)?.result.成功).toBe(true)
+    expect(temu.fulfillmentOrders[0]).toMatchObject({ route: { labelMode: '仓配分离' }, temuLogistics: { phase: '待下单' } })
     expect(单('02').reviews[单('02').reviews.length - 1]).toMatchObject({ status: '已拦截', decisionNote: expect.stringContaining('库存不足') })
     const sufficient = orders.find(order => order.systemOrderNo === 'OMS-DEMO-SPLIT-STAGE-REVIEW')!
     const insufficient = orders.find(order => order.systemOrderNo === 'OMS-DEMO-SPLIT-STAGE-LOWSTOCK')!
@@ -332,17 +335,16 @@ describe('操作设置弹窗的对象范围与提交确认', () => {
     expect(missingSku.reviews[missingSku.reviews.length - 1]).toMatchObject({ status: '已拦截', decisionNote: expect.stringContaining('SKU 映射') })
   })
 
-  it('28条待审核批量不发货先跳过两张已有人工方案，其余26张终止且不创建仓单', async () => {
+  it('待审核批量不发货跳过已有人工方案，其余终止且不创建仓单', async () => {
     const orders = 共享订单.value.filter(order => !order.manualOrder && order.fulfillmentMode === '自配送' && order.processingStatus === '待审核')
-    expect(orders).toHaveLength(28)
     const protectedOrders = orders.filter(order => order.manualShippingPlan)
     expect(protectedOrders.map(order => order.systemOrderNo)).toEqual(['OMS-DEMO-SPLIT-STAGE-REVIEW', 'OMS-DEMO-SPLIT-STAGE-LOWSTOCK'])
     const protectedSnapshots = protectedOrders.map(order => JSON.stringify(order))
     const 初始执行数 = 仓库执行记录.value.length
     const rows: 作业行[] = orders.map(order => ({ key: order.systemOrderNo, order, stage: '待审核' }))
     const wrapper = await 打开组件('不发货', rows, true)
-    expect(wrapper.get('.范围摘要').text()).toContain('共 28 个对象')
-    expect(wrapper.get('.范围摘要').text()).toContain('可处理 26 个')
+    expect(wrapper.get('.范围摘要').text()).toContain(`共 ${orders.length} 个对象`)
+    expect(wrapper.get('.范围摘要').text()).toContain(`可处理 ${orders.length - protectedOrders.length} 个`)
     expect(wrapper.findAll('textarea').map(item => item.attributes('aria-label'))).toEqual(['不发货原因'])
     await wrapper.get('[aria-label="不发货原因"]').setValue('已核实无需 OMS 继续发货，全部历史零出库且无未结束执行')
     expect(已禁用(wrapper, '确认不发货')).toBe(true)
@@ -354,8 +356,8 @@ describe('操作设置弹窗的对象范围与提交确认', () => {
     expect(protectedOrders.map(order => JSON.stringify(order))).toEqual(protectedSnapshots)
     expect(仓库执行记录.value).toHaveLength(初始执行数)
     const results = wrapper.emitted('result')![0]![1] as Array<{ key: string; result: { 成功: boolean; 信息: string } }>
-    expect(results).toHaveLength(28)
-    expect(results.filter(item => item.result.成功)).toHaveLength(26)
+    expect(results).toHaveLength(orders.length)
+    expect(results.filter(item => item.result.成功)).toHaveLength(orders.length - protectedOrders.length)
     expect(results.filter(item => item.result.信息.startsWith('已跳过：')).map(item => item.key)).toEqual(protectedOrders.map(order => order.systemOrderNo))
     for (const suffix of ['04', '05', '06', '07', '08']) expect(results.find(item => item.key === `OMS-DEMO-MERGE-${suffix}`)!.result.成功).toBe(true)
   })

@@ -2,6 +2,7 @@ import type { 订单路由 } from '../全渠道订单/类型'
 import { 数量文本, type 库存记录, type 数量键 } from '../三方仓库存/库存模型'
 import { isValidAge, isValidQuantity, type AgingRecord } from '../三方仓库龄/库龄模型'
 import type { 作业行 } from './展示工具'
+import { Temu仓配分离试点 } from '../仓配管理/Temu仓配分离配置'
 
 /** 仅用于本地样例的明确身份对照；生产应由中台传入组织、账号和仓库 ID。 */
 export interface 关联仓库范围 {
@@ -197,6 +198,9 @@ const scopes: 关联仓库范围[] = [
   { id: 'order-demo-west', organization: '订单关联演示组织', provider: '西邮', accountId: 'order-demo-west-eu', account: '西邮 · 欧洲主体', warehouseId: 'order-demo-west-pl', warehouse: '西邮波兰仓', country: '波兰' },
   { id: 'order-demo-winit-east', organization: '订单关联演示组织', provider: '万邑通', accountId: 'order-demo-winit-us', account: '万邑通 · 北美主体', warehouseId: 'order-demo-winit-east', warehouse: '万邑通美东仓', country: '美国' },
   { id: 'order-demo-winit-ca', organization: '订单关联演示组织', provider: '万邑通', accountId: 'order-demo-winit-us', account: '万邑通 · 北美主体', warehouseId: 'order-demo-winit-ca', warehouse: '万邑通加拿大仓', country: '加拿大' },
+  { id: 'order-demo-temu-label', organization: '订单关联演示组织', provider: Temu仓配分离试点.warehouseProvider,
+    accountId: Temu仓配分离试点.accountId, account: Temu仓配分离试点.warehouseAccount, warehouseId: Temu仓配分离试点.warehouseId,
+    warehouse: Temu仓配分离试点.warehouse, country: '美国' },
 ]
 const mappings: 关联映射[] = [
   { scopeId: 'order-demo-winit', systemSku: 'YY-CA-1048-US', warehouseSku: 'LINK-DEMO-CA-W1', status: '已映射' },
@@ -206,6 +210,8 @@ const mappings: 关联映射[] = [
   { scopeId: 'order-demo-good', systemSku: 'YY-WH-7781-US', warehouseSku: 'LINK-DEMO-WH-G1', status: '已映射' },
   { scopeId: 'order-demo-4px', systemSku: 'YY-CV-3308-BR', warehouseSku: 'LINK-DEMO-CV-4P1', status: '已映射' },
   { scopeId: 'order-demo-west', systemSku: 'YY-SA-9055-EU', warehouseSku: 'LINK-DEMO-SA-X1', status: '已映射' },
+  { scopeId: 'order-demo-temu-label', systemSku: 'DEMO-TEMU-LABEL-01', warehouseSku: 'DEMO-4PX-BOX-01', status: '已映射' },
+  { scopeId: 'order-demo-temu-label', systemSku: 'DEMO-TEMU-LABEL-02', warehouseSku: 'DEMO-4PX-MAT-02', status: '已映射' },
 ]
 const inventory: 关联库存来源[] = []
 const aging: 关联库龄来源[] = []
@@ -219,6 +225,8 @@ const configs = [
   { index: 6, available: null, ages: [], quality: '良品' },
   { index: 0, scopeId: 'order-demo-winit-east', available: 64, ages: [20, 85], quality: '良品' },
   { index: 0, scopeId: 'order-demo-winit-ca', available: 0, ages: [], quality: '良品' },
+  { index: 7, available: 35, ages: [], quality: '良品' },
+  { index: 8, available: 24, ages: [], quality: '良品' },
 ]
 for (const config of configs) {
   const mapping = mappings[config.index]!

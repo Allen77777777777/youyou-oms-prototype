@@ -6,10 +6,11 @@ import { ElAlert, ElButton, ElCheckbox, ElConfigProvider, ElDialog, ElDrawer, El
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { 订单处理标注 as 标注 } from './订单处理原型标注'
 import type { 全渠道订单, 订单处理状态, 人工发货方案 } from '../全渠道订单/类型'
-import { 共享订单, 仓库执行记录, 当前版本, 审核阻断原因, 推单阻断原因, 执行演示审核, 执行演示推单, 核查演示仓库结果, 演示库存, 演示路由, type 命令结果 } from './演示会话'
+import { 共享订单, 仓库执行记录, 当前版本, 审核阻断原因, 推单阻断原因, 执行演示审核, 执行演示推单, 核查演示仓库结果, 演示库存, 演示路由, 订单可选仓库物流, 当前待审核仓库物流, 解析订单面单渠道, 执行演示Temu物流动作, 读取Temu购单渠道候选, 预检Temu物流动作, type 命令结果 } from './演示会话'
+import { Temu本包平台已发货, Temu物流动作名称, 校验人工面单资料, type 人工面单资料, type Temu物流动作 } from './Temu仓配分离'
 import { 展示处理原因, 获取处理建议, 获取仓库结束提示 } from './处理提示展示'
 import { 是未匹配审单异常, 专项人工审核权限 } from './演示会话'
-import { 获取作业路由, 展示计划数量, 命中作业关注, type 作业行, type 作业关注 } from './展示工具'
+import { 获取作业路由, 获取订单处理来源, 展示计划数量, 命中作业关注, 是Temu沙盒订单, type 作业行, type 作业关注 } from './展示工具'
 import { 共享标发单 } from '../订单标发/演示会话'
 import type { 标发单 } from '../订单标发/标发逻辑'
 import { 是手工订单 } from '../手工订单/来源规则'
@@ -21,6 +22,11 @@ import { 标注状态 } from '@/原型标注/标注状态'
 import WorkProductSummary from './作业商品摘要.vue'
 import OrderNotes from './订单备注组件.vue'
 import WarehouseChannelSelect from './仓库物流选择.vue'
+import LabelChannelSelect from '../仓配管理/面单渠道选择.vue'
+import ChannelFieldHelp from '../仓配管理/渠道字段说明.vue'
+import ManualLabelUpload from '../仓配管理/人工面单上传.vue'
+import { 面单渠道说明 } from '../仓配管理/面单渠道目录'
+import { 获取面单渠道展示 } from './面单渠道展示'
 import ActionSettings, { type 设置操作 } from './操作设置弹窗.vue'
 import ReviewRuleRunner from './审单轮次操作.vue'
 import ReviewRetryHint from './审单重跑提示.vue'
@@ -84,7 +90,7 @@ function 行标志(行: 作业行) {
   return 合并来源订单标志(来源.map(本单标志))
 }
 const 阶段任务: Record<订单处理状态, string> = { 待审核: '校验商品 · 分仓选物流', 待推单: '提交仓库 · 核查接单', 待发货: '跟踪仓库 · 核对出库', 已发货: '核对物流 · 跟进标发', 异常: '停止发货 · 人工复核', 不发货: '核对终止原因与证据' }
-const 关注配置: Record<订单处理状态, 作业关注[]> = { 待审核: ['全部', '可审核', '审核待处理'], 待推单: ['全部', '可推仓', '结果待核查', '下单失败'], 待发货: ['全部', '待出库', '部分出库', '出库异常', '取消中'], 已发货: ['全部', '待标发', '标发中', '标发失败', '标发成功', '无需标发', '无标发记录'], 异常: ['全部', '发货审核失败'], 不发货: ['全部'] }
+const 关注配置: Record<订单处理状态, 作业关注[]> = { 待审核: ['全部', '可审核', '审核待处理'], 待推单: ['全部', '待面单', '可推仓', '结果待核查', '下单失败'], 待发货: ['全部', '待出库', '部分出库', '出库异常', '取消中'], 已发货: ['全部', '待标发', '标发中', '标发失败', '标发成功', '无需标发', '无标发记录'], 异常: ['全部', '发货审核失败'], 不发货: ['全部'] }
 const 默认筛选 = 默认订单处理筛选
 const 筛选 = reactive(默认筛选())
 const 已应用筛选 = reactive(默认筛选())
@@ -115,14 +121,18 @@ function 应用排序() { 当前页.value = 1; 清除选择() }
 
 const 队列说明: Record<订单处理状态, string> = {
   待审核: '平台新单完成首轮审单后可人工处理。核对复核原因、SKU 映射、库存及仓库物流后审核。',
-  待推单: '按履约单提交仓库；已受理的请求先核查结果，仓库明确建单后才进入待发货。',
+  待推单: '按履约单办理。仓配分离先取面单，仓库明确建单后进入待发货。',
   待发货: '跟踪仓库作业与实际出库；取得跟踪号、推仓成功均不等于已发货。',
   已发货: '按履约单核对有效出库事实及后续标发；标发失败不回退已发货。',
   异常: '未匹配审单规则的订单可逐单人工审核。其他异常按平台变化及仓库执行事实复核。',
   不发货: '已确认无需 OMS 继续发货。区分最终取消与系统外履约，历史执行事实保留。',
 }
 const 当前单位 = computed(() => ['待推单', '待发货', '已发货'].includes(当前队列.value) ? '履约单' : '订单')
-const 行路由 = 获取作业路由
+function 行路由(行: 作业行) {
+  if (行.stage !== '待审核' || 行.order.manualShippingPlan) return 获取作业路由(行)
+  const 路由 = 当前待审核仓库物流(行.order)
+  return 路由 ? [路由] : []
+}
 const 行处理人 = (行: 作业行) => 获取作业处理人(行, 共享订单.value)
 const 行人员缺失 = (行: 作业行) => 获取作业处理人缺失原因(行, 共享订单.value)
 const 路由字段 = (行: 作业行, 字段: 'warehouseProvider' | 'labelMode') => [...new Set(行路由(行).map(项 => 项[字段]).filter(Boolean))].join(' / ') || '—'
@@ -135,11 +145,14 @@ async function 复制编号(编号: string) {
 const 库存明细打开 = ref(false)
 const 当前库存行 = ref<作业行>()
 function 查看库存明细(行: 作业行) { 当前库存行.value = 行; 库存明细打开.value = true }
+const 可勾选 = (行: 作业行) => !是Temu沙盒订单(行.order)
 const 全部作业 = computed<作业行[]>(() => {
   const 结果: 作业行[] = []
   const 已有履约 = new Set<string>()
-  for (const 订单 of 共享订单.value) {
-    if (订单.fulfillmentMode !== '自配送' || !订单.processingStatus || 订单.initialReviewPending) continue
+  for (const 来源 of 共享订单.value) {
+    if (!来源.processingStatus || 来源.initialReviewPending) continue
+    const 订单 = 获取订单处理来源(来源)
+    if (!订单?.processingStatus) continue
     if (['待审核', '异常', '不发货'].includes(订单.processingStatus)) {
       结果.push({ key: 订单.systemOrderNo, order: 订单, stage: 订单.processingStatus })
       continue
@@ -156,6 +169,7 @@ const 全部作业 = computed<作业行[]>(() => {
   return 结果
 })
 const 列表库存 = computed<Record<string, '充足' | '不足' | '结果未知'>>(() => Object.fromEntries(共享订单.value.map(单 => {
+  if (是Temu沙盒订单(单)) return [单.systemOrderNo, '结果未知']
   if (单.processingStatus !== '待审核' || 单.manualShippingPlan?.kind !== '拆分发货') return [单.systemOrderNo, 演示库存.value[单.systemOrderNo] ?? '充足']
   const 结果 = 查询人工方案库存(单.manualShippingPlan, 共享订单.value)
   return [单.systemOrderNo, !结果.rows.length || 结果.rows.some(行 => 行.status === '待核实') ? '结果未知' : 结果.rows.some(行 => 行.status === '不足') ? '不足' : 结果.reasons.length ? '结果未知' : '充足']
@@ -225,7 +239,13 @@ async function 同步仓库状态(行?: 作业行) {
   try {
     await nextTick()
     const 结果 = 执行.map(项 => ({ key: 项.出库单号, result: 同步演示仓库状态(项.出库单号) }))
-    if (行 && 结果.length === 1) { const 项 = 结果[0]!.result; 项.成功 ? ElMessage.success(展示处理原因(项.信息)) : ElMessage.warning(展示处理原因(项.信息)) }
+    if (行 && 结果.length === 1) {
+      const 项 = 结果[0]!.result
+      if (项.成功) {
+        ElMessage.success(展示处理原因(项.信息))
+        if (行.fulfillment?.temuLogistics && 行.order.processingStatus && 行.order.processingStatus !== 行.stage) 定位订单行(行.order)
+      } else ElMessage.warning(展示处理原因(项.信息))
+    }
     else 接收操作结果('同步仓库状态', 结果)
   } finally { 同步中.value = false }
 }
@@ -263,8 +283,20 @@ function 选择来源操作(类型: 来源动作, 行: 作业行) {
 }
 function 确认来源() { const 订单 = 全部来源.value.find(项 => 项.systemOrderNo === 目标来源.value); if (!订单 || !来源目标行.value) return; 来源窗口.value = false; void 执行来源动作(来源目标行.value, 订单) }
 function 行主要操作(行: 作业行): string[] {
+  if (是Temu沙盒订单(行.order)) return 行.stage === '不发货' ? ['查看终止原因'] : []
   if (行.stage === '待审核') return ['审核', '修改仓库物流']
-  if (行.stage === '待推单') return [行.execution?.状态 === '下单失败' ? '重新推单' : 行.execution ? '同步仓库状态' : '推单']
+  if (行.stage === '待推单') {
+    if (行.execution) return [行.execution.状态 === '下单失败' ? '重新推单' : '同步仓库状态']
+    const 物流单 = 行.fulfillment?.temuLogistics
+    if (物流单?.automaticPending) return []
+    const 进度 = 物流单?.phase
+    if (进度 === '待下单') return ['申请面单']
+    if (进度 === '待查询' || 进度 === '待核查') return ['同步下单结果']
+    if (进度 === '待取面单') return ['获取面单']
+    if (进度 === '已确认未生效') return ['重新下单']
+    if (进度 === '已作废') return []
+    return ['推单']
+  }
   if (行.stage === '待发货') return ['同步仓库状态']
   if (行.stage === '已发货') return []
   if (是未匹配审单异常(行.order)) return 专项人工审核权限.value ? ['人工审核通过', '不发货'] : ['不发货']
@@ -272,6 +304,7 @@ function 行主要操作(行: 作业行): string[] {
   return ['查看终止原因']
 }
 function 行更多操作(行: 作业行): string[] {
+  if (是Temu沙盒订单(行.order)) return []
   const 操作: string[] = []
   if (行.stage === '待审核') {
     操作.push('修改收货地址', ...(行.order.manualShippingPlan ? ['编辑发货方案', '撤销发货方案'] : ['拆分发货']))
@@ -284,7 +317,68 @@ function 行更多操作(行: 作业行): string[] {
 
   return 操作
 }
+const Temu申请目标 = ref<作业行>()
+const Temu申请版本 = ref(0)
+const Temu申请打开 = ref(false)
+const Temu申请动作 = ref<'申请面单' | '重新下单'>('申请面单')
+const Temu渠道选择 = ref('')
+const Temu人工面单 = ref<人工面单资料>()
+const Temu可选购单渠道 = computed(() => {
+  const 目标 = Temu申请目标.value
+  return 目标?.fulfillment ? 读取Temu购单渠道候选(目标.order, 目标.fulfillment) : []
+})
+const Temu人工上传 = computed(() => Temu可选购单渠道.value.find(渠道 => 渠道.serviceId === Temu渠道选择.value)?.channelType === '自定义物流')
+const Temu预选渠道 = computed(() => {
+  const 履约 = Temu申请目标.value?.fulfillment
+  return Temu申请动作.value === '重新下单' ? 履约?.temuLogistics?.binding.serviceId : 履约?.route.labelChannelId
+})
+const Temu预选失效 = computed(() => !!Temu预选渠道.value && !Temu可选购单渠道.value.some(渠道 => 渠道.serviceId === Temu预选渠道.value))
+const Temu上传错误 = computed(() => Temu人工上传.value ? 校验人工面单资料(Temu人工面单.value) : '')
+watch(Temu渠道选择, () => { Temu人工面单.value = undefined }, { flush: 'sync' })
+const Temu申请阻断 = computed(() => {
+  const 目标 = Temu申请目标.value
+  if (!目标?.fulfillment) return '未找到本次履约单'
+  return 预检Temu物流动作(目标.order, 目标.fulfillment, Temu申请动作.value, Temu渠道选择.value || undefined)
+    || (!Temu渠道选择.value ? '请选择本包裹使用的面单渠道' : '')
+})
+const Temu物流进度 = { 待下单: '待物流下单', 待查询: '下单结果待同步', 待取面单: '下单成功 · 面单待获取', 可推仓: '面单可用', 待核查: '下单结果待核查', 已确认未生效: '原请求已确认未生效', 已作废: '已作废' }
+function Temu进度说明(单: NonNullable<NonNullable<作业行['fulfillment']>['temuLogistics']>) {
+  if (单.automaticPending) return 单.phase === '待查询' ? '正在同步下单结果' : '正在获取面单'
+  return Temu物流进度[单.phase]
+}
+function 作业显示路由(行: 作业行) {
+  if (行.fulfillment) return 行.fulfillment.route
+  return 行.stage === '待审核' ? 当前待审核仓库物流(行.order) : 行.order.defaultRoute
+}
+function 作业面单渠道(行: 作业行): string {
+  const 路由 = 作业显示路由(行)
+  return 路由?.labelMode === '仓配分离' ? 获取面单渠道展示(路由, 行.fulfillment?.temuLogistics).value : ''
+}
+function 查看Temu物流单(单号: string) {
+  void router.push({ name: 'oms-logistics-orders', query: { logisticsOrderNo: 单号 } })
+}
+function 办理Temu面单(行: 作业行, 动作: Temu物流动作, 版本 = 当前版本(行.order.systemOrderNo)) {
+  if (!行.fulfillment) return
+  const 提交购单 = 动作 === '申请面单' || 动作 === '重新下单'
+  const 结果 = 执行演示Temu物流动作(行.order.systemOrderNo, 行.fulfillment.fulfillmentOrderNo, 版本, 动作,
+    提交购单 ? Temu渠道选择.value || undefined : undefined, undefined, '人工',
+    提交购单 && Temu人工上传.value ? Temu人工面单.value : undefined)
+  if (结果.成功) ElMessage.success(结果.信息)
+  else ElMessage.warning(结果.信息)
+  if (提交购单 && (结果.成功 || 结果.待核查)) Temu申请打开.value = false
+}
 function 行操作入口(操作: string, 行: 作业行) {
+  if (操作 === '申请面单' || 操作 === '重新下单') {
+    Temu申请目标.value = 行; Temu申请版本.value = 当前版本(行.order.systemOrderNo)
+    Temu申请动作.value = 操作
+    Temu人工面单.value = undefined
+    Temu渠道选择.value = Temu预选渠道.value
+      ? Temu预选失效.value ? '' : Temu预选渠道.value
+      : Temu可选购单渠道.value.length === 1 ? Temu可选购单渠道.value[0]!.serviceId : ''
+    Temu申请打开.value = true; return
+  }
+  if (操作 === '同步下单结果') return 办理Temu面单(行, '查询购单')
+  if (操作 === '获取面单') return 办理Temu面单(行, '取面单')
   if (操作 === '修改收货地址') return 改址弹窗.value?.open(行.order)
   if (操作 === '拆分发货' || 操作 === '编辑发货方案') return void 打开人工发货(操作, 行.order)
   if (操作 === '撤销发货方案') return void 打开人工发货('撤销方案', 行.order)
@@ -298,6 +392,7 @@ const 已选来源订单 = computed(() => {
 })
 
 function 资格原因(行: 作业行) {
+  if (是Temu沙盒订单(行.order)) return ['Temu 沙盒只读快照']
   if (行.stage === '待审核') return 审核阻断原因(行.order, 演示库存.value[行.order.systemOrderNo] ?? '充足')
   if (行.stage === '待推单' && 行.fulfillment) return 推单阻断原因(行.order, 行.fulfillment.fulfillmentOrderNo)
   return [行.order.blockReason ?? 行.order.noShipmentReason ?? '当前阶段仅查看执行事实']
@@ -315,12 +410,16 @@ watch([当前队列, 当前页, 每页条数], 清除选择)
 watch(() => 当前结果.value.length, 数量 => { 当前页.value = Math.min(当前页.value, Math.max(1, Math.ceil(数量 / 每页条数.value))) })
 watch(每页条数, () => { 当前页.value = 1 })
 watch(当前队列, () => { 当前页.value = 1; 当前关注.value = '全部' })
+function 定位订单行(订单: 全渠道订单) {
+  if (订单.processingStatus) 当前队列.value = 订单.processingStatus
+  Object.assign(筛选, 默认筛选())
+  筛选.searchType = 'systemOrderNo'; 筛选.searchMatch = 'exact'; 筛选.keyword = 订单.systemOrderNo; 查询()
+}
 watch(() => route.query.systemOrderNo, (编号) => {
   if (typeof 编号 !== 'string') return
   const 订单 = 共享订单.value.find((项) => 项.systemOrderNo === 编号)
-  if (订单?.processingStatus) 当前队列.value = 订单.processingStatus
-  Object.assign(筛选, 默认筛选())
-  筛选.searchType = 'systemOrderNo'; 筛选.searchMatch = 'exact'; 筛选.keyword = 编号; 查询()
+  if (订单) 定位订单行(订单)
+  else { Object.assign(筛选, 默认筛选()); 筛选.searchType = 'systemOrderNo'; 筛选.searchMatch = 'exact'; 筛选.keyword = 编号; 查询() }
 }, { immediate: true })
 function 刷新() { 查询时刻.value = Date.now(); 刷新时间.value = new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }); 当前页.value = 1; 清除选择(); ElMessage.success('订单列表已刷新') }
 function 查看全渠道(订单: 全渠道订单) { router.push({ name: 'oms-all-order-detail', params: { systemOrderNo: 订单.systemOrderNo } }) }
@@ -330,6 +429,8 @@ function 查看执行(行: 作业行, 目标: '仓库' | '物流' = '仓库') {
 }
 const 详情打开 = ref(false)
 const 当前详情 = ref<作业行>()
+const 详情路由 = computed(() => 当前详情.value ? 作业显示路由(当前详情.value) : undefined)
+const 详情面单渠道 = computed(() => 获取面单渠道展示(详情路由.value, 当前详情.value?.fulfillment?.temuLogistics))
 const 详情商品 = computed(() => {
   const 行 = 当前详情.value
   if (!行) return []
@@ -359,11 +460,13 @@ function 最近专项拦截原因(订单: 全渠道订单) {
   if (是未匹配审单异常(订单) && 最近审核?.type === '人工审核' && 最近审核.status === '已拦截') return 展示处理原因(最近审核.decisionNote)
 }
 function 下一步(行: 作业行): string {
+  if (是Temu沙盒订单(行.order)) return 'Temu 沙盒 · 只读'
   const 原因 = 资格原因(行)
   return 获取处理建议(行, 原因, 有标发失败(行) ? '标发失败' : 行标发状态(行))
 }
 const 默认原因: Record<订单处理状态, string> = { 待审核: '当前发货条件齐备', 待推单: '当前推单条件齐备', 待发货: '等待仓库出库结果', 已发货: '请核对仓库出库与平台标发结果', 异常: '异常原因待核实', 不发货: '不发货原因待核实' }
 function 原因正文(行: 作业行): string {
+  if (是Temu沙盒订单(行.order)) return 行.order.blockReason || 行.order.noShipmentReason || 行.order.admissionReason || '已读取平台订单资料'
   const 结束提示 = 获取仓库结束提示(行)
   if (结束提示) return 结束提示.原因
   const 系统原因 = 行.execution?.原因 || 行.order.blockReason
@@ -399,22 +502,41 @@ function 导出结果() {
   const 链接 = document.createElement('a'); 链接.href = 地址; 链接.download = '订单处理批次结果.tsv'; 链接.click(); URL.revokeObjectURL(地址)
 }
 type 批量操作类型 = '批量备注' | '修改仓库物流'
+type 批量订单目标 = { order: 全渠道订单; version: number; reasons: string[]; selected: boolean }
 const 批量操作打开 = ref(false)
 const 批量操作类型 = ref<批量操作类型>('批量备注')
-const 批量操作目标 = ref<Array<{ order: 全渠道订单; version: number; reasons: string[]; selected: boolean }>>([])
-const 批量操作草稿 = reactive({ content: '', warehouse: '', code: '', reason: '' })
-const 批量所选路由 = computed(() => 查找所选仓库物流(演示路由, 批量操作草稿.warehouse, 批量操作草稿.code))
-const 批量可处理数量 = computed(() => 批量操作目标.value.filter(目标 => 目标.selected && !目标.reasons.length).length)
+const 批量操作目标 = ref<批量订单目标[]>([])
+const 批量操作草稿 = reactive({ content: '', warehouse: '', code: '', reason: '', labelChannelId: '' })
+const 批量可选仓库物流 = computed(() => [...new Map(批量操作目标.value
+  .filter(目标 => 目标.selected && !目标.reasons.length)
+  .flatMap(目标 => 订单可选仓库物流(目标.order))
+  .map(路由 => [JSON.stringify([路由仓库键(路由), 路由.shippingChannelCode]), 路由])).values()])
+const 批量所选路由 = computed(() => 查找所选仓库物流(批量可选仓库物流.value, 批量操作草稿.warehouse, 批量操作草稿.code))
+function 批量订单改仓原因(目标: 批量订单目标): string[] {
+  if (目标.reasons.length || !批量所选路由.value || 批量操作类型.value !== '修改仓库物流') return 目标.reasons
+  return 查找所选仓库物流(订单可选仓库物流(目标.order), 批量操作草稿.warehouse, 批量操作草稿.code) ? [] : ['所选仓库物流组合不适用于该订单']
+}
+const 批量可处理目标 = computed(() => 批量操作目标.value.filter(目标 => 目标.selected && !批量订单改仓原因(目标).length))
+const 批量可处理数量 = computed(() => 批量可处理目标.value.length)
+const 批量面单候选 = computed(() => {
+  const 路由 = 批量所选路由.value
+  if (路由?.labelMode !== '仓配分离') return []
+  const 各单候选 = 批量可处理目标.value.map(({ order }) => 解析订单面单渠道(order, 路由))
+  const 首单候选 = 各单候选[0]
+  return Array.isArray(首单候选) ? 首单候选.filter(渠道 => 各单候选.every(候选 => Array.isArray(候选) && 候选.some(项 => 项.id === 渠道.id))) : []
+})
+watch(() => [批量操作草稿.warehouse, 批量操作草稿.code], () => { 批量操作草稿.labelChannelId = '' }, { flush: 'sync' })
 const 批量表单有效 = computed(() => {
   if (!批量可处理数量.value) return false
   if (批量操作类型.value === '批量备注') return !!批量操作草稿.content.trim()
   return !!批量操作草稿.reason.trim() && !!批量所选路由.value
+    && (!批量操作草稿.labelChannelId || 批量面单候选.value.some(渠道 => 渠道.id === 批量操作草稿.labelChannelId))
 })
 function 打开批量操作(类型: 批量操作类型) {
   if (!已选来源订单.value.length) return ElMessage.warning('请先勾选当前页订单')
   批量操作类型.value = 类型
   批量操作目标.value = 已选来源订单.value.map(order => ({ order, selected: true, version: 当前版本(order.systemOrderNo), reasons: 类型 === '修改仓库物流' ? 修改仓库物流阻断原因(order) : [] }))
-  Object.assign(批量操作草稿, { content: '', warehouse: '', code: '', reason: '' })
+  Object.assign(批量操作草稿, { content: '', warehouse: '', code: '', reason: '', labelChannelId: '' })
   批量操作打开.value = true
 }
 async function 确认批量操作() {
@@ -422,10 +544,18 @@ async function 确认批量操作() {
   批次执行中.value = true
   try {
     await nextTick()
-    if (!批量操作打开.value) return
+    if (!批量操作打开.value || !批量表单有效.value) return
     批次结果.value = 批量操作类型.value === '批量备注'
       ? 执行批量备注(批量操作目标.value.filter(目标 => 目标.selected).map(目标 => 目标.order.systemOrderNo), 批量操作草稿.content)
-      : 批量操作目标.value.filter(目标 => 目标.selected).map(({ order, version }) => ({ key: order.systemOrderNo, result: 修改仓库物流阻断原因(order).length ? { 成功: false, 信息: '已跳过：' + 修改仓库物流阻断原因(order).join('；') } : order.defaultRoute?.shippingChannelCode === 批量操作草稿.code ? { 成功: false, 信息: '已跳过：仓库物流未变化，无需重复修改' } : 执行演示修改仓库物流(order.systemOrderNo, version, 批量操作草稿.code, 批量操作草稿.reason) }))
+      : 批量操作目标.value.filter(目标 => 目标.selected).map(目标 => {
+        const { order, version } = 目标
+        const 阻断 = [...new Set([...批量订单改仓原因(目标), ...修改仓库物流阻断原因(order)])]
+        const result: 命令结果 = 阻断.length
+          ? { 成功: false, 信息: '已跳过：' + 阻断.join('；') }
+          : 执行演示修改仓库物流(order.systemOrderNo, version, 批量操作草稿.code, 批量操作草稿.reason, 批量操作草稿.labelChannelId, 批量操作草稿.warehouse)
+        if (result.信息 === '仓库物流未变化，无需重复修改') result.信息 = '已跳过：' + result.信息
+        return { key: order.systemOrderNo, result }
+      })
     结果标题.value = `${批量操作类型.value}结果`
     批量操作打开.value = false; 结果打开.value = true; 清除选择()
   } finally { 批次执行中.value = false }
@@ -434,18 +564,31 @@ async function 确认批量操作() {
 const 路由打开 = ref(false)
 const 路由目标 = ref<全渠道订单>()
 const 路由版本 = ref(0)
-const 路由草稿 = reactive({ warehouse: '', code: '', reason: '' })
-const 所选路由 = computed(() => 查找所选仓库物流(演示路由, 路由草稿.warehouse, 路由草稿.code))
+const 路由草稿 = reactive({ warehouse: '', code: '', reason: '', labelChannelId: '' })
+const 可选订单路由 = computed(() => 订单可选仓库物流(路由目标.value))
+const 所选路由 = computed(() => 查找所选仓库物流(可选订单路由.value, 路由草稿.warehouse, 路由草稿.code))
+const 路由面单校验 = computed(() => 路由目标.value && 所选路由.value ? 解析订单面单渠道(路由目标.value, 所选路由.value) : [])
+const 路由面单候选 = computed(() => Array.isArray(路由面单校验.value) ? 路由面单校验.value : [])
+const 路由面单原因 = computed(() => {
+  if (typeof 路由面单校验.value === 'string') return 路由面单校验.value
+  return 路由草稿.labelChannelId && !路由面单候选.value.some(渠道 => 渠道.id === 路由草稿.labelChannelId) ? '原选面单渠道已不可用，请重新选择' : ''
+})
+watch(() => [路由草稿.warehouse, 路由草稿.code], () => { 路由草稿.labelChannelId = '' }, { flush: 'sync' })
 function 调整路由(订单: 全渠道订单) {
   if (订单.processingStatus !== '待审核') return
   路由目标.value = 订单; 路由版本.value = 当前版本(订单.systemOrderNo)
-  路由草稿.warehouse = 订单.defaultRoute ? 路由仓库键(订单.defaultRoute) : ''
-  路由草稿.code = 订单.defaultRoute?.shippingChannelCode ?? ''; 路由草稿.reason = ''; 路由打开.value = true
+  const 当前路由 = 当前待审核仓库物流(订单)
+  路由草稿.warehouse = 当前路由 ? 路由仓库键(当前路由) : ''
+  路由草稿.code = 当前路由?.shippingChannelCode ?? ''
+  路由草稿.labelChannelId = 当前路由?.labelMode === '仓配分离' ? 订单.defaultRoute?.labelChannelId || '' : ''
+  路由草稿.reason = ''
+  路由打开.value = true
 }
 function 保存路由() {
   const 订单 = 路由目标.value
   if (!订单 || !所选路由.value || !路由草稿.reason.trim()) return ElMessage.warning('请选择有效仓库物流并填写修改原因')
-  const 结果 = 执行演示修改仓库物流(订单.systemOrderNo, 路由版本.value, 路由草稿.code, 路由草稿.reason)
+  if (路由面单原因.value) return ElMessage.warning(路由面单原因.value)
+  const 结果 = 执行演示修改仓库物流(订单.systemOrderNo, 路由版本.value, 路由草稿.code, 路由草稿.reason, 路由草稿.labelChannelId, 路由草稿.warehouse)
   if (!结果.成功) return ElMessage.error(展示处理原因(结果.信息))
   路由打开.value = false; ElMessage.success('已保存仓库物流，订单仍为待审核')
 }
@@ -509,7 +652,7 @@ function 保存路由() {
     </section>
     <div class="表格区">
       <ElTable ref="表格" :data="当前页数据" row-key="key" height="100%" class="作业表格" @selection-change="已选 = $event">
-        <ElTableColumn type="selection" width="42" fixed="left" />
+        <ElTableColumn type="selection" width="42" fixed="left" :selectable="可勾选" />
         <ElTableColumn label="订单信息" width="208" fixed="left">
           <template #default="{ row }">
             <div v-prototype="标注.列表" class="信息格 订单身份">
@@ -557,12 +700,17 @@ function 保存路由() {
                 <div><dt>物流渠道：</dt><dd>{{ 列表渠道(row as 作业行) }}</dd></div>
                 <div><dt>仓储服务商：</dt><dd>{{ 路由字段(row as 作业行, 'warehouseProvider') }}</dd></div>
                 <div><dt>面单模式：</dt><dd>{{ 路由字段(row as 作业行, 'labelMode') }}</dd></div>
+                <div v-if="作业面单渠道(row as 作业行)"><dt>面单渠道：</dt><dd>{{ 作业面单渠道(row as 作业行) }}</dd></div>
               </dl>
               <template v-if="row.execution">
                 <div class="关联编号"><span>OMS 出库单号</span><button class="次编号" @click="查看执行(row as 作业行)">{{ row.execution.出库单号 }}</button></div>
                 <span class="外部编号">三方仓出库单号：{{ row.execution.三方仓出库单号 || '尚未取得' }}</span>
               </template>
               <span v-if="row.fulfillment" class="外部编号">跟踪号：{{ row.fulfillment.trackingNumber || '尚未回传' }}</span>
+              <template v-if="row.fulfillment?.temuLogistics">
+                <div class="关联编号"><span>物流下单</span><button class="次编号" @click="查看Temu物流单(row.fulfillment.temuLogistics.no)">{{ row.fulfillment.temuLogistics.no }}</button></div>
+                <span v-if="row.fulfillment.temuLogistics.trackingNumber" class="外部编号">面单跟踪号：{{ row.fulfillment.temuLogistics.trackingNumber }}</span>
+              </template>
             </div>
           </template>
         </ElTableColumn>
@@ -571,16 +719,19 @@ function 保存路由() {
             <div v-prototype="标注.进度" class="信息格 状态格">
               <div><span class="字段名">OMS</span><ElTag size="small" :type="row.order.processingStatus === '异常' ? 'danger' : row.order.processingStatus === '已发货' ? 'success' : row.order.processingStatus === '不发货' ? 'info' : 'primary'">{{ row.order.processingStatus }}</ElTag></div>
               <ElTooltip :content="获取平台状态说明(row.order).helper || '平台订单状态，与 OMS 处理状态分别保存'" placement="top"><span v-prototype="标注.平台状态" tabindex="0">平台：<b :class="{ 危险字: 获取平台状态说明(row.order).tone === 'warning' }">{{ 获取平台状态说明(row.order).text }}</b></span></ElTooltip>
+              <span v-if="row.stage === '待推单' && row.fulfillment?.temuLogistics">物流下单：<b>{{ Temu进度说明(row.fulfillment.temuLogistics) }}</b></span>
+              <span v-if="row.stage === '待推单' && row.fulfillment && Temu本包平台已发货(row.order, row.fulfillment)" class="危险字">Temu 已显示发货，仍待仓库接单</span>
               <span v-if="row.execution">仓库：{{ row.execution.状态 }}<b v-if="row.execution.待核查" class="危险字"> · 待核查</b></span>
+              <template v-else-if="是Temu沙盒订单(row.order)"><span v-if="row.stage === '待审核'">库存校验：结果未知</span></template>
               <ElTooltip v-else-if="row.stage === '待审核'" content="查看仓库 SKU、可用库存和最大库龄" placement="top"><ElButton v-prototype="标注.数量库存" class="库存明细入口" link type="primary" @click="查看库存明细(row as 作业行)">库存校验：{{ 列表库存[row.order.systemOrderNo] ?? '结果未知' }}</ElButton></ElTooltip>
               <span v-else>仓库：{{ row.stage === '待推单' ? '尚未提交' : '见关联执行' }}</span>
-              <ElButton v-if="row.stage !== '待审核'" v-prototype="标注.数量库存" class="库存明细入口" link type="primary" @click="查看库存明细(row as 作业行)">查看仓库库存</ElButton>
+              <ElButton v-if="row.stage !== '待审核' && !是Temu沙盒订单(row.order)" v-prototype="标注.数量库存" class="库存明细入口" link type="primary" @click="查看库存明细(row as 作业行)">查看仓库库存</ElButton>
               <template v-if="row.fulfillment">
                 <div class="数量进度"><b>{{ row.fulfillment.shippedQuantity }}</b><span>/ {{ row.fulfillment.plannedQuantity }} 件出库</span><ElTag v-if="row.fulfillment.shippedQuantity > row.fulfillment.plannedQuantity" size="small" type="danger">数量待核查</ElTag><ElTag v-if="关注命中(row as 作业行, '部分出库')" size="small" type="warning">部分</ElTag></div>
               </template>
               <ElTooltip v-else-if="row.stage === '待审核'" content="读取订单商品的可履约数量；数量未核实则不合计，不表示已创建履约单或已占用库存。" placement="top"><span tabindex="0">{{ 展示计划数量(row.order.items) }}</span></ElTooltip>
               <div v-if="row.stage === '待发货' || row.stage === '已发货'" v-prototype="标注.标发状态" class="订单标发状态">
-                <div v-if="!行标发记录(row as 作业行).length" class="标发记录行"><span>标发：</span><span class="浅色字">{{ row.order.manualOrder ? '无需平台标发' : '无标发记录' }}</span></div>
+                <div v-if="!行标发记录(row as 作业行).length" class="标发记录行"><span>标发：</span><span class="浅色字">{{ row.fulfillment?.temuLogistics ? '由 Temu 购单流程处理' : row.order.manualOrder ? '无需平台标发' : '无标发记录' }}</span></div>
                 <div v-for="单 in 行标发记录(row as 作业行)" :key="单.no" class="标发记录行">
                   <span>标发：</span>
                   <ElTooltip :content="单.no + ' · ' + 单.orderNo + ' · ' + 单.fulfillmentNo" placement="top">
@@ -613,8 +764,8 @@ function 保存路由() {
         <ElTableColumn label="处理提示 / 备注 / 留言" min-width="240">
           <template #default="{ row }">
             <div v-prototype="标注.提示" class="信息格 原因格">
-              <OrderNotes :order-no="row.order.systemOrderNo" mode="list" />
-              <AutoMergeProgress :order-no="row.order.systemOrderNo" />
+              <OrderNotes v-if="!是Temu沙盒订单(row.order)" :order-no="row.order.systemOrderNo" mode="list" />
+              <AutoMergeProgress v-if="!是Temu沙盒订单(row.order)" :order-no="row.order.systemOrderNo" />
               <strong :class="{ 危险字: row.order.blockReason || row.execution?.待核查 || row.execution?.状态 === '下单失败' || 有标发失败(row as 作业行) }">{{ 下一步(row as 作业行) }}</strong>
               <span v-if="row.stage === '已发货'">{{ 展示处理原因(标发说明(row as 作业行) || 默认原因[row.stage as 订单处理状态]) }}</span>
               <template v-else>
@@ -626,22 +777,22 @@ function 保存路由() {
                 </template>
               </template>
               <span v-if="row.stage === '已发货'">标发承运商：{{ 标发承运商(row as 作业行) || '未提供' }}</span>
-              <small v-if="row.stage === '异常' && !是未匹配审单异常(row.order)">人工复核后可操作不发货</small>
-              <ReviewRetryHint v-if="row.stage === '待审核' || 是未匹配审单异常(row.order)" :order="row.order" :now="重跑显示时刻" />
+              <small v-if="row.stage === '异常' && !是未匹配审单异常(row.order) && !是Temu沙盒订单(row.order)">人工复核后可操作不发货</small>
+              <ReviewRetryHint v-if="!是Temu沙盒订单(row.order) && (row.stage === '待审核' || 是未匹配审单异常(row.order))" :order="row.order" :now="重跑显示时刻" />
               <div v-if="row.order.address.buyerMessage" v-prototype="标注.买家留言" class="买家留言"><span>买家留言</span><ElTooltip :content="row.order.address.buyerMessage" placement="top"><p class="两行摘要" tabindex="0">{{ row.order.address.buyerMessage }}</p></ElTooltip></div>
             </div>
           </template>
         </ElTableColumn>
         <ElTableColumn label="操作" width="124" fixed="right"><template #default="{ row }"><div class="行操作">
-          <ElButton v-for="操作 in 行主要操作(row as 作业行)" :key="操作" v-prototype="标注.批量" link type="primary" :loading="操作 === '同步仓库状态' && 同步中" @click="行操作入口(操作, row as 作业行)">{{ 操作 }}</ElButton>
-          <ElButton link type="primary" @click="选择来源操作('增加备注', row as 作业行)">增加备注</ElButton>
+          <ElButton v-for="操作 in 行主要操作(row as 作业行)" :key="操作" v-prototype="标注.批量" link type="primary" :loading="操作 === '同步仓库状态' && 同步中" @click="行操作入口(操作, row as 作业行)">{{ Temu物流动作名称(操作) }}</ElButton>
+          <ElButton v-if="!是Temu沙盒订单(row.order)" link type="primary" @click="选择来源操作('增加备注', row as 作业行)">增加备注</ElButton>
           <ElButton v-prototype="标注.证据" link type="primary" @click="选择来源操作('订单详情', row as 作业行)">订单详情</ElButton>
           <ElDropdown v-if="行更多操作(row as 作业行).length" trigger="click" placement="bottom-end" @command="行操作入口($event, row as 作业行)"><ElButton link type="primary" aria-label="更多订单操作">更多<ElIcon><ArrowDown /></ElIcon></ElButton><template #dropdown><ElDropdownMenu><ElDropdownItem v-for="操作 in 行更多操作(row as 作业行)" :key="操作" :command="操作">{{ 操作 }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
         </div></template></ElTableColumn>
         <template #empty><ElEmpty :description="`当前${当前队列}队列没有符合条件的${当前单位}`" :image-size="70"><ElButton plain @click="重置">重置筛选</ElButton></ElEmpty></template>
       </ElTable>
     </div>
-    <footer v-prototype="标注.分页" class="分页栏"><span v-if="标注模式">仅包含已进入六态的自配送订单 · 全部数据为虚构演示</span><ElPagination v-model:current-page="当前页" v-model:page-size="每页条数" :page-sizes="[20, 50, 100]" :total="当前结果.length" background layout="total, sizes, prev, pager, next" /></footer>
+    <footer v-prototype="标注.分页" class="分页栏"><span v-if="标注模式">已进入六态的卖家自发货作业 · Temu 沙盒订单为只读快照</span><ElPagination v-model:current-page="当前页" v-model:page-size="每页条数" :page-sizes="[20, 50, 100]" :total="当前结果.length" background layout="total, sizes, prev, pager, next" /></footer>
 
     <WarehouseInventoryDetails v-if="当前库存行" v-model="库存明细打开" :row="当前库存行" />
 
@@ -653,6 +804,32 @@ function 保存路由() {
       <template #footer><ElButton @click="方案详情打开 = false">关闭</ElButton><ElButton v-if="方案详情订单?.processingStatus === '待审核'" type="primary" @click="方案详情打开 = false; 打开人工发货('编辑发货方案', 方案详情订单)">编辑发货方案</ElButton></template>
     </ElDialog>
     <OrderNotes ref="备注控制" :order-no="备注订单号" mode="controller" />
+    <ElDialog v-model="Temu申请打开" title="物流下单" width="min(620px, 94vw)" append-to-body>
+      <template v-if="Temu申请目标?.fulfillment?.temuLogistics">
+        <div class="路由信息">
+          <div><span>履约单号</span><strong>{{ Temu申请目标.fulfillment.fulfillmentOrderNo }}</strong></div>
+          <div><span>发货仓</span><strong>{{ Temu申请目标.fulfillment.route.warehouse }} · {{ Temu申请目标.fulfillment.route.shippingChannel }}</strong></div>
+          <div><span>销售站点</span><strong>{{ Temu申请目标.fulfillment.temuLogistics.binding.siteCode }}</strong></div>
+          <div v-if="Temu申请动作 === '重新下单'"><span>原请求号</span><strong>{{ Temu申请目标.fulfillment.temuLogistics.requestRef }}</strong></div>
+          <div v-if="Temu申请目标.order.temuShippingDemo"><span>本包资料</span><strong>{{ Temu申请目标.fulfillment.plannedQuantity }} 件 · {{ Temu申请目标.order.temuShippingDemo.weightKg }} kg · {{ Temu申请目标.order.temuShippingDemo.lengthCm }} × {{ Temu申请目标.order.temuShippingDemo.widthCm }} × {{ Temu申请目标.order.temuShippingDemo.heightCm }} cm</strong></div>
+        </div>
+        <ElForm label-position="top">
+          <ElFormItem label="面单渠道" required v-prototype="标注.面单渠道">
+            <template #label><ChannelFieldHelp 标题="面单渠道" :内容="面单渠道说明" /></template>
+            <ElSelect v-model="Temu渠道选择" filterable placeholder="请选择本包裹使用的面单渠道" aria-label="面单渠道">
+              <ElOption v-for="渠道 in Temu可选购单渠道" :key="渠道.serviceId" :label="`${渠道.channelType ?? '平台物流'} · ${渠道.serviceName}`" :value="渠道.serviceId" />
+            </ElSelect>
+          </ElFormItem>
+          <ManualLabelUpload v-if="Temu申请打开 && Temu人工上传" :key="Temu渠道选择" v-model="Temu人工面单" />
+        </ElForm>
+        <ElAlert v-if="Temu预选失效 && !Temu渠道选择 && Temu可选购单渠道.length" title="原选面单渠道已不可用，请从当前渠道重新选择。" type="warning" :closable="false" />
+        <ElAlert v-else-if="Temu申请阻断 && (Temu渠道选择 || !Temu可选购单渠道.length)" :title="Temu申请阻断" type="warning" :closable="false" />
+      </template>
+      <template #footer>
+        <ElButton @click="Temu申请打开 = false">取消</ElButton>
+        <ElButton type="primary" :disabled="!!Temu申请阻断 || !!Temu上传错误" @click="Temu申请目标 && 办理Temu面单(Temu申请目标, Temu申请动作, Temu申请版本)">{{ Temu人工上传 ? '上传面单' : '确认下单' }}</ElButton>
+      </template>
+    </ElDialog>
     <ElDialog v-model="来源窗口" :title="来源动作 + ' · 选择来源订单'" width="min(620px, 92vw)" append-to-body>
       <p v-if="来源窗口" v-prototype="标注.来源选择" class="浅色字">请选择本次操作的来源订单，不默认第一张。</p><ElSelect v-model="目标来源" placeholder="请选择来源订单" aria-label="选择来源订单" style="width:100%"><ElOption v-for="订单 in 全部来源" :key="订单.systemOrderNo" :value="订单.systemOrderNo" :label="订单.systemOrderNo" /></ElSelect>
 
@@ -665,19 +842,61 @@ function 保存路由() {
     <ElDialog v-model="批量操作打开" :title="批量操作类型" width="min(1280px, 96vw)" top="3vh" class="订单批量编辑弹窗" append-to-body destroy-on-close :close-on-click-modal="false">
       <div v-prototype="标注.批量扩展" class="批量操作表单">
         <div class="批量范围摘要"><strong>{{ 批量操作目标.length }} 张订单</strong><span>可处理 {{ 批量可处理数量 }}</span><span v-if="批量操作目标.length !== 批量可处理数量" class="危险字">拦截 {{ 批量操作目标.length - 批量可处理数量 }}</span></div>
-        <ElTable :data="批量操作目标" max-height="calc(94vh - 450px)"><ElTableColumn label="选择" width="60"><template #default="{ row }"><ElCheckbox v-model="row.selected" :aria-label="'选择批量目标 ' + row.order.systemOrderNo" /></template></ElTableColumn><ElTableColumn label="订单信息" min-width="270"><template #default="{ row }"><strong>{{ row.order.systemOrderNo }}</strong><div>{{ row.order.platformCode }} · {{ row.order.storeName || '—' }}</div><div>平台订单号：{{ row.order.platformOrderNo || '—' }}</div></template></ElTableColumn><ElTableColumn prop="order.processingStatus" label="当前阶段" width="95" /><ElTableColumn label="处理范围 / 校验结果" min-width="310"><template #default="{ row }"><span :class="row.reasons.length ? '危险字' : '通过字'">{{ 展示处理原因(row.reasons.join('；')) || (批量操作类型 === '批量备注' ? '追加至本地备注，保留原有历史' : '当前可处理，确认时再次校验') }}</span></template></ElTableColumn></ElTable>
+        <ElTable :data="批量操作目标" max-height="calc(94vh - 450px)"><ElTableColumn label="选择" width="60"><template #default="{ row }"><ElCheckbox v-model="row.selected" :aria-label="'选择批量目标 ' + row.order.systemOrderNo" /></template></ElTableColumn><ElTableColumn label="订单信息" min-width="270"><template #default="{ row }"><strong>{{ row.order.systemOrderNo }}</strong><div>{{ row.order.platformCode }} · {{ row.order.storeName || '—' }}</div><div>平台订单号：{{ row.order.platformOrderNo || '—' }}</div></template></ElTableColumn><ElTableColumn prop="order.processingStatus" label="当前阶段" width="95" /><ElTableColumn label="处理范围 / 校验结果" min-width="310"><template #default="{ row }"><span :class="批量订单改仓原因(row as 批量订单目标).length ? '危险字' : '通过字'">{{ 展示处理原因(批量订单改仓原因(row as 批量订单目标).join('；')) || (批量操作类型 === '批量备注' ? '追加至本地备注，保留原有历史' : '当前可处理，确认时再次校验') }}</span></template></ElTableColumn></ElTable>
         <template v-if="批量操作类型 === '批量备注'"><label for="批量备注输入">备注内容</label><ElInput id="批量备注输入" v-model="批量操作草稿.content" type="textarea" :rows="4" :maxlength="订单备注字数上限" show-word-limit placeholder="输入要追加到所选订单的备注" aria-label="批量备注内容" /><p class="批量说明">相同内容逐单追加，仅供内部查看，不向平台或仓库发送。</p></template>
         <template v-else>
-          <template v-if="批量操作类型 === '修改仓库物流'"><ElForm label-position="top"><WarehouseChannelSelect v-model:warehouse="批量操作草稿.warehouse" v-model:channel="批量操作草稿.code" :routes="演示路由" /></ElForm><div v-if="批量所选路由" class="批量路由摘要">仓储服务商：{{ 批量所选路由.warehouseProvider }}<br>仓库账号：{{ 批量所选路由.warehouseAccount }}<br>面单模式：{{ 批量所选路由.labelMode }}</div></template>
+          <ElForm label-position="top">
+            <WarehouseChannelSelect v-model:warehouse="批量操作草稿.warehouse" v-model:channel="批量操作草稿.code" :routes="批量可选仓库物流" show-route-mode />
+            <p v-if="批量所选路由" class="面单模式说明"><strong>{{ 批量所选路由.labelMode }}</strong> · {{ 批量所选路由.labelMode === '仓配分离' ? '取得面单后随单推仓' : '由仓库提供面单' }}</p>
+            <div v-if="批量所选路由?.labelMode === '仓配分离'" v-prototype="标注.面单渠道">
+              <LabelChannelSelect v-model="批量操作草稿.labelChannelId" :options="批量面单候选" />
+              <p v-if="批量操作草稿.labelChannelId && !批量面单候选.some(渠道 => 渠道.id === 批量操作草稿.labelChannelId)" class="危险字">原选面单渠道已不可用，请重新选择。</p>
+              <p v-else-if="!批量面单候选.length" class="批量说明">订单没有共同可用的面单渠道，请在各单下单时选择。</p>
+            </div>
+          </ElForm>
+          <div v-if="批量所选路由" class="批量路由摘要">仓储服务商：{{ 批量所选路由.warehouseProvider }}<br>仓库账号：{{ 批量所选路由.warehouseAccount }}</div>
           <label for="批量原因输入">修改原因</label><ElInput id="批量原因输入" v-model="批量操作草稿.reason" type="textarea" :rows="3" :maxlength="订单备注字数上限" show-word-limit placeholder="填写修改仓库物流的原因" aria-label="批量操作原因" />
         </template>
       </div>
       <template #footer><ElButton :disabled="批次执行中" @click="批量操作打开 = false">取消</ElButton><ElButton type="primary" :disabled="!批量表单有效" :loading="批次执行中" @click="确认批量操作">{{ 批量操作类型 === '批量备注' ? '保存备注' : '确认修改仓库物流' }}</ElButton></template>
     </ElDialog>
 
-    <ElDialog v-model="路由打开" title="修改仓库物流" width="min(620px, 92vw)" append-to-body :close-on-click-modal="false"><div v-prototype="标注.路由"><div class="路由订单">{{ 路由目标?.systemOrderNo }}<ElTag size="small">待审核</ElTag></div><p class="浅色字">原方案：{{ 路由目标?.defaultRoute?.warehouse || '未分配' }} / {{ 路由目标?.defaultRoute?.shippingChannel || '未分配' }}</p><ElAlert v-if="路由目标 && 修改仓库物流阻断原因(路由目标).length" :title="展示处理原因(修改仓库物流阻断原因(路由目标).join('；'))" type="warning" :closable="false" /><ElForm label-position="top"><WarehouseChannelSelect v-model:warehouse="路由草稿.warehouse" v-model:channel="路由草稿.code" :routes="演示路由" /><div class="路由信息"><div><span>仓储服务商</span><strong>{{ 所选路由?.warehouseProvider || '—' }}</strong></div><div><span>仓库账号</span><strong>{{ 所选路由?.warehouseAccount || '—' }}</strong></div><div><span>渠道代码</span><strong>{{ 所选路由?.shippingChannelCode || '—' }}</strong></div><div><span>面单模式</span><strong>{{ '仓配一体，由仓库提供面单并发货' }}</strong></div></div><ElFormItem label="修改原因" required><ElInput v-model="路由草稿.reason" type="textarea" :rows="3" maxlength="2000" show-word-limit placeholder="说明本次仓库物流修改依据，写入操作日志" /></ElFormItem></ElForm><ElAlert title="将默认发货方案修改为所选仓库／渠道，订单保持待审核。后续审核通过后再推单，本次不会向仓库发货。" type="info" :closable="false" /></div><template #footer><ElButton @click="路由打开 = false">取消</ElButton><ElButton type="primary" :disabled="!所选路由 || !路由草稿.reason.trim() || !!(路由目标 && 修改仓库物流阻断原因(路由目标).length)" @click="保存路由">保存仓库物流</ElButton></template></ElDialog>
+    <ElDialog v-model="路由打开" title="修改仓库物流" width="min(620px, 92vw)" append-to-body :close-on-click-modal="false">
+      <div v-prototype="标注.路由">
+        <div class="路由订单">{{ 路由目标?.systemOrderNo }}<ElTag size="small">待审核</ElTag></div>
+        <p class="浅色字">原方案：{{ 路由目标?.defaultRoute?.warehouse || '未分配' }} / {{ 路由目标?.defaultRoute?.shippingChannel || '未分配' }}</p>
+        <ElAlert v-if="路由目标 && 修改仓库物流阻断原因(路由目标).length" :title="展示处理原因(修改仓库物流阻断原因(路由目标).join('；'))" type="warning" :closable="false" />
+        <ElForm label-position="top">
+          <WarehouseChannelSelect v-model:warehouse="路由草稿.warehouse" v-model:channel="路由草稿.code" :routes="可选订单路由" show-route-mode />
+          <p v-if="所选路由" class="面单模式说明"><strong>{{ 所选路由.labelMode }}</strong> · {{ 所选路由.labelMode === '仓配分离' ? '取得面单后随单推仓' : '由仓库提供面单' }}</p>
+          <div v-if="所选路由?.labelMode === '仓配分离'" v-prototype="标注.面单渠道">
+            <LabelChannelSelect v-model="路由草稿.labelChannelId" :options="路由面单候选" />
+            <p v-if="路由面单原因" class="危险字">{{ 路由面单原因 }}</p>
+          </div>
+          <div class="路由信息">
+            <div><span>仓储服务商</span><strong>{{ 所选路由?.warehouseProvider || '—' }}</strong></div>
+            <div><span>仓库账号</span><strong>{{ 所选路由?.warehouseAccount || '—' }}</strong></div>
+            <div><span>渠道代码</span><strong>{{ 所选路由?.shippingChannelCode || '—' }}</strong></div>
+          </div>
+          <ElFormItem label="修改原因" required><ElInput v-model="路由草稿.reason" type="textarea" :rows="3" maxlength="2000" show-word-limit placeholder="说明本次仓库物流修改依据，写入操作日志" /></ElFormItem>
+        </ElForm>
+        <ElAlert title="保存默认发货方案后，订单仍待审核。" type="info" :closable="false" />
+      </div>
+      <template #footer><ElButton @click="路由打开 = false">取消</ElButton><ElButton type="primary" :disabled="!所选路由 || !路由草稿.reason.trim() || !!路由面单原因 || !!(路由目标 && 修改仓库物流阻断原因(路由目标).length)" @click="保存路由">保存仓库物流</ElButton></template>
+    </ElDialog>
 
-    <ElDrawer v-model="详情打开" size="min(800px, 94vw)" append-to-body :with-header="false"><template v-if="当前详情"><div v-prototype="标注.证据" class="详情页眉"><div><small>履约执行摘要</small><h2>{{ 当前详情.key }}</h2></div><ElButton @click="详情打开 = false">关闭</ElButton></div><div class="详情状态"><ElTag :type="当前详情.order.processingStatus === '异常' ? 'danger' : 'primary'">{{ 当前详情.order.processingStatus }}</ElTag><span>{{ 当前详情.order.platformCode }} · {{ 当前详情.order.storeName }}</span></div><OrderFlags class="详情订单标志" :flags="行标志(当前详情)" /><ElAlert v-if="当前详情.order.blockReason || 当前详情.order.noShipmentReason" v-prototype="标注.发货条件" :title="当前详情.order.blockReason || 当前详情.order.noShipmentReason" :type="当前详情.order.blockReason ? 'warning' : 'info'" :closable="false" show-icon /><div v-prototype="标注.进度" class="履约节点"><div v-for="步骤 in 详情步骤" :key="步骤.标题" :class="{ 已完成: 步骤.完成 }"><ElIcon><CircleCheck v-if="步骤.完成" /><Clock v-else /></ElIcon><strong>{{ 步骤.标题 }}</strong><span>{{ 步骤.内容 }}</span></div></div><div class="下一步卡"><span>当前下一步</span><strong>{{ 下一步(当前详情) }}</strong><p>{{ 队列说明[当前详情.stage] }}</p></div><section class="详情分区"><h3>订单与履约</h3><dl><dt>系统订单号</dt><dd><ElButton link type="primary" @click="查看全渠道(当前详情.order)">{{ 当前详情.order.systemOrderNo }}<ElIcon><Document /></ElIcon></ElButton></dd><dt>平台订单号</dt><dd class="等宽">{{ 当前详情.order.platformOrderNo }}</dd><dt>平台状态</dt><dd>{{ 是手工订单(当前详情.order) ? 获取平台状态说明(当前详情.order).text : 当前详情.order.platformOrderStatus || '—' }}</dd><dt>处理人</dt><dd v-prototype="标注.处理人">{{ 处理人姓名(行处理人(当前详情)) }}</dd><dt>当前版本</dt><dd>v{{ 当前版本(当前详情.order.systemOrderNo) }}</dd><dt v-if="当前详情.order.admissionReason">进入 / 准入证据</dt><dd v-if="当前详情.order.admissionReason">{{ 当前详情.order.admissionReason }}</dd><dt>取消时间 / 原因</dt><dd>{{ 当前详情.order.cancelledAt || '无最终取消事实' }}<br v-if="当前详情.order.cancelledReason">{{ 展示处理原因(当前详情.order.cancelledReason) }}</dd></dl></section>
+    <ElDrawer v-model="详情打开" size="min(800px, 94vw)" append-to-body :with-header="false"><template v-if="当前详情"><div v-prototype="标注.证据" class="详情页眉"><div><small>履约执行摘要</small><h2>{{ 当前详情.key }}</h2></div><ElButton @click="详情打开 = false">关闭</ElButton></div><div class="详情状态"><ElTag :type="当前详情.order.processingStatus === '异常' ? 'danger' : 'primary'">{{ 当前详情.order.processingStatus }}</ElTag><span>{{ 当前详情.order.platformCode }} · {{ 当前详情.order.storeName }}</span></div><OrderFlags class="详情订单标志" :flags="行标志(当前详情)" />
+      <section v-if="当前详情.fulfillment?.temuLogistics" class="详情分区">
+        <h3>物流下单</h3>
+        <dl>
+          <dt>物流下单号</dt><dd><ElButton link type="primary" @click="查看Temu物流单(当前详情.fulfillment.temuLogistics.no)">{{ 当前详情.fulfillment.temuLogistics.no }}</ElButton></dd>
+          <dt>取面单进度</dt><dd>{{ Temu进度说明(当前详情.fulfillment.temuLogistics) }}</dd>
+          <template v-if="(当前详情.fulfillment.temuLogistics.binding.channelType ?? '平台物流') === '平台物流'">
+            <dt>Temu 包裹号</dt><dd>{{ 当前详情.fulfillment.temuLogistics.packageSn || '尚未取得' }}</dd>
+          </template>
+        </dl>
+      </section>
+      <ElAlert v-if="当前详情.order.blockReason || 当前详情.order.noShipmentReason" v-prototype="标注.发货条件" :title="当前详情.order.blockReason || 当前详情.order.noShipmentReason" :type="当前详情.order.blockReason ? 'warning' : 'info'" :closable="false" show-icon /><div v-prototype="标注.进度" class="履约节点"><div v-for="步骤 in 详情步骤" :key="步骤.标题" :class="{ 已完成: 步骤.完成 }"><ElIcon><CircleCheck v-if="步骤.完成" /><Clock v-else /></ElIcon><strong>{{ 步骤.标题 }}</strong><span>{{ 步骤.内容 }}</span></div></div><div class="下一步卡"><span>当前下一步</span><strong>{{ 下一步(当前详情) }}</strong><p>{{ 队列说明[当前详情.stage] }}</p></div><section class="详情分区"><h3>订单与履约</h3><dl><dt>系统订单号</dt><dd><ElButton link type="primary" @click="查看全渠道(当前详情.order)">{{ 当前详情.order.systemOrderNo }}<ElIcon><Document /></ElIcon></ElButton></dd><dt>平台订单号</dt><dd class="等宽">{{ 当前详情.order.platformOrderNo }}</dd><dt>平台状态</dt><dd>{{ 是手工订单(当前详情.order) ? 获取平台状态说明(当前详情.order).text : 当前详情.order.platformOrderStatus || '—' }}</dd><dt>处理人</dt><dd v-prototype="标注.处理人">{{ 处理人姓名(行处理人(当前详情)) }}</dd><dt>当前版本</dt><dd>v{{ 当前版本(当前详情.order.systemOrderNo) }}</dd><dt v-if="当前详情.order.admissionReason">进入 / 准入证据</dt><dd v-if="当前详情.order.admissionReason">{{ 当前详情.order.admissionReason }}</dd><dt>取消时间 / 原因</dt><dd>{{ 当前详情.order.cancelledAt || '无最终取消事实' }}<br v-if="当前详情.order.cancelledReason">{{ 展示处理原因(当前详情.order.cancelledReason) }}</dd></dl></section>
         <section v-if="当前详情.fulfillment" v-prototype="投保标注('fulfillment')" class="详情分区">
           <h3>包裹投保</h3>
           <dl><dt>是否投保</dt><dd>{{ 投保显示值(当前详情.fulfillment) }}</dd>
@@ -690,12 +909,15 @@ function 保存路由() {
           </dl>
           <ElButton v-if="当前详情.stage === '待推单' && 当前详情.fulfillment.isActive && 当前详情.fulfillment.insuranceRequired == null && !详情执行列表.length" link type="primary" @click="重判投保(当前详情)">重新判定投保</ElButton>
         </section>
-        <section class="详情分区"><h3>收件信息 <small>标准订单只读摘要</small></h3><RecipientSummary v-prototype="标注.收件" :address="当前详情.order.address" /><RecipientProcessingResult :order="当前详情.order" /></section><section class="详情分区 履约商品范围"><h3>商品与数量 <small>{{ 当前详情.fulfillment?.items !== undefined ? '本次履约分配 · 只读' : '来源订单商品 · 只读' }}</small></h3><div v-for="商品 in 详情商品" :key="JSON.stringify([商品.sourceOrderNo, 商品.lineId])" class="商品行"><div><strong>{{ 商品.item?.systemItemName || 商品.item?.platformItemTitle || '来源商品待核实' }}</strong><span>{{ 商品.item?.systemSku || '—' }}<template v-if="!商品.item?.systemSku?.trim()"> · 未匹配系统 SKU</template></span><span>平台 SKU：{{ 商品.item?.platformSku || '—' }}</span><small>来源订单：{{ 商品.sourceOrderNo }}</small></div><div class="本包数量"><b v-if="商品.quantity !== undefined">本包计划 {{ 商品.quantity }} 件</b><small>来源下单 {{ 商品.item?.orderedQuantity ?? '待核实' }} 件</small></div></div></section><section v-prototype="标注.路由" class="详情分区"><h3>{{ 当前详情.fulfillment ? '履约执行快照' : '订单头首次 / 默认路由' }}</h3><dl><dt>仓库 / 账号</dt><dd>{{ (当前详情.fulfillment?.route ?? 当前详情.order.defaultRoute)?.warehouse || '待分配' }}<br>{{ (当前详情.fulfillment?.route ?? 当前详情.order.defaultRoute)?.warehouseAccount || '—' }}</dd><dt>物流渠道</dt><dd>{{ (当前详情.fulfillment?.route ?? 当前详情.order.defaultRoute)?.shippingChannel || '待分配' }}</dd><dt>面单模式</dt><dd>{{ (当前详情.fulfillment?.route ?? 当前详情.order.defaultRoute)?.labelMode || '待分配' }}</dd><dt v-if="当前详情.fulfillment">计划 / 有效出库</dt><dd v-if="当前详情.fulfillment">{{ 当前详情.fulfillment.plannedQuantity }} / {{ 当前详情.fulfillment.shippedQuantity }}</dd></dl><ElButton v-if="当前详情.stage === '待审核'" :icon="Setting" @click="调整路由(当前详情.order)">修改仓库物流</ElButton></section><section class="详情分区"><h3>订单标发状态</h3><p v-if="!行标发记录(当前详情).length" class="浅色字">{{ 是手工订单(当前详情.order) ? '无需平台标发' : '无标发记录' }}</p><div v-for="单 in 行标发记录(当前详情)" :key="单.no" class="详情标发记录"><span>{{ 单.no }} · {{ 单.orderNo }}</span><ElButton link type="primary" @click="详情打开 = false; 查看标发详情(单)">{{ 单.status }}{{ 单.pendingVerification ? ' · 待核查' : '' }}</ElButton></div></section><section v-prototype="标注.仓库" class="详情分区"><h3>关联仓库执行</h3><template v-if="详情执行"><article v-for="执行 in 详情执行列表" :key="JSON.stringify([执行.履约单号, 执行.出库单号])" class="关联执行卡"><strong>{{ 执行.履约单号 }}</strong><dl><dt>OMS 出库单号</dt><dd class="等宽">{{ 执行.出库单号 }}</dd><dt>三方仓出库单号</dt><dd>{{ 执行.三方仓出库单号 || '尚未认领' }}</dd><dt>物流商单号</dt><dd class="等宽">{{ 执行.externalLogisticsOrderNo || '—' }}</dd><dt>仓库状态</dt><dd>{{ 执行.状态 }}{{ 执行.待核查 ? ' · 待核查' : '' }}</dd><dt>最近更新</dt><dd>{{ 执行.更新时间 }}</dd><dt v-if="执行.原因">结果说明</dt><dd v-if="执行.原因">{{ 展示处理原因(执行.原因) }}</dd></dl></article><ElButton :icon="Van" @click="查看执行(当前详情)">查看三方仓出库单</ElButton></template><p v-else class="浅色字">当前对象没有关联仓库执行记录。</p></section><section v-prototype="标注.审核" class="详情分区"><h3>审核记录 <small>每轮一段结果摘要</small></h3><p v-if="!当前详情.order.reviews.length" class="浅色字">尚未执行审核。</p><article v-for="记录 in [...当前详情.order.reviews].reverse()" :key="记录.round" class="审核记录"><header><strong>第 {{ 记录.round }} 轮 · {{ 记录.type }}</strong><ElTag size="small" :type="记录.status === '已通过' ? 'success' : 'warning'">{{ 记录.status }}</ElTag></header><p>{{ 展示处理原因(记录.decisionNote) || '尚无最终结论' }}</p><small>{{ 记录.completedAt || '—' }}</small></article></section><section class="详情分区"><h3>系统备注</h3><OrderNotes :order-no="当前详情.order.systemOrderNo" mode="detail" /></section><section v-prototype="标注.摘要日志" class="详情分区"><h3>操作日志</h3><p v-if="!当前详情.order.operationLogs.length" class="浅色字">暂无操作日志。</p><div v-for="(日志, 索引) in [...当前详情.order.operationLogs].reverse()" :key="索引" class="日志行"><ElIcon><CircleCheck /></ElIcon><div><strong>{{ 展示处理原因(日志.operationType) }} · {{ 日志.operationResult }}</strong><p>{{ 展示处理原因(日志.content) }}</p><small>{{ 日志.operatedAt }} · {{ 展示处理原因(日志.operator) }}</small></div></div></section></template><template #footer><div v-if="当前详情" class="详情动作"><ElButton @click="查看全渠道(当前详情.order)">完整订单详情</ElButton><ElButton v-if="当前详情.stage === '待审核'" type="primary" @click="详情打开 = false; 设置操作入口('审核', 当前详情)">审核</ElButton><ElButton v-else-if="当前详情.stage === '待推单' && !资格原因(当前详情).length" type="primary" @click="详情打开 = false; 设置操作入口('推单', 当前详情)">推单</ElButton><ElButton v-else-if="详情执行" type="primary" @click="详情打开 = false; 查看执行(当前详情)">查看仓库执行</ElButton></div></template></ElDrawer>
+        <section class="详情分区"><h3>收件信息 <small>标准订单只读摘要</small></h3><RecipientSummary v-prototype="标注.收件" :address="当前详情.order.address" /><RecipientProcessingResult :order="当前详情.order" /></section><section class="详情分区 履约商品范围"><h3>商品与数量 <small>{{ 当前详情.fulfillment?.items !== undefined ? '本次履约分配 · 只读' : '来源订单商品 · 只读' }}</small></h3><div v-for="商品 in 详情商品" :key="JSON.stringify([商品.sourceOrderNo, 商品.lineId])" class="商品行"><div><strong>{{ 商品.item?.systemItemName || 商品.item?.platformItemTitle || '来源商品待核实' }}</strong><span>{{ 商品.item?.systemSku || '—' }}<template v-if="!商品.item?.systemSku?.trim()"> · 未匹配系统 SKU</template></span><span>平台 SKU：{{ 商品.item?.platformSku || '—' }}</span><small>来源订单：{{ 商品.sourceOrderNo }}</small></div><div class="本包数量"><b v-if="商品.quantity !== undefined">本包计划 {{ 商品.quantity }} 件</b><small>来源下单 {{ 商品.item?.orderedQuantity ?? '待核实' }} 件</small></div></div></section><section v-prototype="标注.路由" class="详情分区"><h3>{{ 当前详情.fulfillment ? '履约执行快照' : '订单头首次 / 默认路由' }}</h3><dl><dt>仓库 / 账号</dt><dd>{{ 详情路由?.warehouse || '待分配' }}<br>{{ 详情路由?.warehouseAccount || '—' }}</dd><dt>物流渠道</dt><dd>{{ 详情路由?.shippingChannel || '待分配' }}</dd><dt>面单模式</dt><dd>{{ 详情路由?.labelMode || '待分配' }}</dd><dt>面单渠道</dt><dd>{{ 详情面单渠道.value }}<small v-if="详情面单渠道.note" class="详情面单说明">{{ 详情面单渠道.note }}</small></dd><dt v-if="当前详情.fulfillment">计划 / 有效出库</dt><dd v-if="当前详情.fulfillment">{{ 当前详情.fulfillment.plannedQuantity }} / {{ 当前详情.fulfillment.shippedQuantity }}</dd></dl><ElButton v-if="当前详情.stage === '待审核'" :icon="Setting" @click="调整路由(当前详情.order)">修改仓库物流</ElButton></section><section class="详情分区"><h3>订单标发状态</h3><p v-if="!行标发记录(当前详情).length" class="浅色字">{{ 是手工订单(当前详情.order) ? '无需平台标发' : '无标发记录' }}</p><div v-for="单 in 行标发记录(当前详情)" :key="单.no" class="详情标发记录"><span>{{ 单.no }} · {{ 单.orderNo }}</span><ElButton link type="primary" @click="详情打开 = false; 查看标发详情(单)">{{ 单.status }}{{ 单.pendingVerification ? ' · 待核查' : '' }}</ElButton></div></section><section v-prototype="标注.仓库" class="详情分区"><h3>关联仓库执行</h3><template v-if="详情执行"><article v-for="执行 in 详情执行列表" :key="JSON.stringify([执行.履约单号, 执行.出库单号])" class="关联执行卡"><strong>{{ 执行.履约单号 }}</strong><dl><dt>OMS 出库单号</dt><dd class="等宽">{{ 执行.出库单号 }}</dd><dt>三方仓出库单号</dt><dd>{{ 执行.三方仓出库单号 || '尚未认领' }}</dd><dt>物流商单号</dt><dd class="等宽">{{ 执行.externalLogisticsOrderNo || '—' }}</dd><dt>仓库状态</dt><dd>{{ 执行.状态 }}{{ 执行.待核查 ? ' · 待核查' : '' }}</dd><dt>最近更新</dt><dd>{{ 执行.更新时间 }}</dd><dt v-if="执行.原因">结果说明</dt><dd v-if="执行.原因">{{ 展示处理原因(执行.原因) }}</dd></dl></article><ElButton :icon="Van" @click="查看执行(当前详情)">查看三方仓出库单</ElButton></template><p v-else class="浅色字">当前对象没有关联仓库执行记录。</p></section><section v-prototype="标注.审核" class="详情分区"><h3>审核记录 <small>每轮一段结果摘要</small></h3><p v-if="!当前详情.order.reviews.length" class="浅色字">尚未执行审核。</p><article v-for="记录 in [...当前详情.order.reviews].reverse()" :key="记录.round" class="审核记录"><header><strong>第 {{ 记录.round }} 轮 · {{ 记录.type }}</strong><ElTag size="small" :type="记录.status === '已通过' ? 'success' : 'warning'">{{ 记录.status }}</ElTag></header><p>{{ 展示处理原因(记录.decisionNote) || '尚无最终结论' }}</p><small>{{ 记录.completedAt || '—' }}</small></article></section><section class="详情分区"><h3>系统备注</h3><OrderNotes :order-no="当前详情.order.systemOrderNo" mode="detail" /></section><section v-prototype="标注.摘要日志" class="详情分区"><h3>操作日志</h3><p v-if="!当前详情.order.operationLogs.length" class="浅色字">暂无操作日志。</p><div v-for="(日志, 索引) in [...当前详情.order.operationLogs].reverse()" :key="索引" class="日志行"><ElIcon><CircleCheck /></ElIcon><div><strong>{{ 展示处理原因(日志.operationType) }} · {{ 日志.operationResult }}</strong><p>{{ 展示处理原因(日志.content) }}</p><small>{{ 日志.operatedAt }} · {{ 展示处理原因(日志.operator) }}</small></div></div></section></template><template #footer><div v-if="当前详情" class="详情动作"><ElButton @click="查看全渠道(当前详情.order)">完整订单详情</ElButton><ElButton v-if="当前详情.stage === '待审核'" type="primary" @click="详情打开 = false; 设置操作入口('审核', 当前详情)">审核</ElButton><template v-else-if="当前详情.stage === '待推单' && 当前详情.fulfillment?.temuLogistics"><ElButton v-for="操作 in 行主要操作(当前详情)" :key="操作" type="primary" @click="详情打开 = false; 行操作入口(操作, 当前详情)">{{ Temu物流动作名称(操作) }}</ElButton></template><ElButton v-else-if="当前详情.stage === '待推单' && !资格原因(当前详情).length" type="primary" @click="详情打开 = false; 设置操作入口('推单', 当前详情)">推单</ElButton><ElButton v-else-if="详情执行" type="primary" @click="详情打开 = false; 查看执行(当前详情)">查看仓库执行</ElButton></div></template></ElDrawer>
   </section>
   </ElConfigProvider>
 </template>
 
 <style scoped>
+.面单模式说明{margin:-9px 0 15px;color:#69788b;font-size:12px;line-height:1.5}
+.面单模式说明 strong{color:#415671;font-weight:600}
+.详情面单说明{display:block;color:#6e7e92;margin-top:4px}
 .只看我的{margin:0;height:32px;flex-shrink:0}.只看我的 :deep(.el-checkbox__label){font-size:12px}.订单处理人{display:flex;flex-direction:column;align-items:flex-start;gap:6px;line-height:1.6;overflow-wrap:anywhere;font-size:12px;color:#47566c}.订单处理人 .人员缺失{font-size:11px;color:#9a682e;cursor:help}
 :global(.订单批量编辑弹窗){max-height:94vh;margin-bottom:3vh}
 :global(.订单批量编辑弹窗 .el-dialog__body){max-height:calc(94vh - 110px);overflow:auto}

@@ -1,4 +1,6 @@
-import { 创建渠道配置样例, 创建标发联动渠道样例, type 渠道配置 } from '../仓配管理/物流渠道配置'
+import { 创建渠道配置样例, 创建标发联动渠道样例, 读取仓渠道关联面单渠道, type 渠道配置 } from '../仓配管理/物流渠道配置'
+import { 面单渠道选项名称 } from '../仓配管理/面单渠道目录'
+import type { 订单路由 } from '../全渠道订单/类型'
 import type { 订单规则 } from './规则逻辑'
 import { 解析条件定点值 } from './规则条件定义'
 import { 是否支持比价币种 } from './比价币种'
@@ -8,7 +10,10 @@ export interface 分仓路由动作 {
   accountId: string
   warehouseId: string
   channelId: string
+  labelChannelId?: string
 }
+
+export type 分仓渠道候选 = 渠道配置 & Pick<分仓路由动作, 'labelChannelId'>
 
 export interface 分仓策略配置 {
   mode: 'basic' | 'price' | 'age'
@@ -85,7 +90,12 @@ export function 创建规则渠道样例(): 渠道配置[] {
 }
 
 export function 分仓仓库键(项: Pick<分仓路由动作, 'providerId' | 'accountId' | 'warehouseId'>): string { return JSON.stringify([项.providerId, 项.accountId, 项.warehouseId]) }
-export function 校验单个分仓路由(路由: 分仓路由动作 | undefined, 渠道: readonly 渠道配置[]): string {
+
+export function 分仓渠道可选(项: 渠道配置, 模式: 分仓策略配置['mode']): boolean {
+  return 项.enabled && (项.labelMode === '仓库回传' || (模式 !== 'price' && 读取仓渠道关联面单渠道(项).length > 0))
+}
+
+export function 校验单个分仓路由(路由: 分仓路由动作 | undefined, 渠道: readonly 渠道配置[], 模式: 分仓策略配置['mode'] = 'basic'): string {
   if (!路由 || [路由.providerId, 路由.accountId, 路由.warehouseId].some(值 => typeof 值 !== 'string' || !值.trim())) return '请选择完整的仓储服务商、仓库账号和发货仓库'
   if (typeof 路由.channelId !== 'string' || !路由.channelId.trim()) return '请选择物流渠道'
   const 匹配 = 渠道.filter(项 => 项.id === 路由.channelId)
@@ -94,7 +104,12 @@ export function 校验单个分仓路由(路由: 分仓路由动作 | undefined,
   const 项 = 匹配[0]!
   if (项.providerId !== 路由.providerId || 项.accountId !== 路由.accountId || 项.warehouseId !== 路由.warehouseId) return '物流渠道不属于所选服务商、账号及仓库'
   if (!项.enabled) return '所选物流渠道已停用，请重新选择'
-  if (项.labelMode !== '仓库回传') return '本期仅支持仓库回传面单的三方仓物流渠道'
+  if (路由.labelChannelId !== undefined && (typeof 路由.labelChannelId !== 'string' || !路由.labelChannelId.trim())) return '所选面单渠道无效，请重新选择'
+  if (项.labelMode === '仓库回传') return 路由.labelChannelId ? '仓配一体由仓库回传面单，请清除所选面单渠道' : ''
+  if (模式 === 'price') return '比价分仓仅支持仓库回传面单的三方仓物流渠道'
+  const 面单渠道 = 读取仓渠道关联面单渠道(项)
+  if (!面单渠道.length) return '所选物流渠道没有可用的关联面单渠道，请核对仓配分离设置'
+  if (路由.labelChannelId && !面单渠道.some(渠道 => 渠道.id === 路由.labelChannelId)) return '所选面单渠道已不可用或未关联该物流渠道，请重新选择'
   return ''
 }
 
@@ -106,28 +121,50 @@ export function 校验分仓路由(规则: 分仓规则, 渠道: readonly 渠道
   const 配置 = 读取分仓策略(规则)
   if (配置.mode === 'basic') return 校验单个分仓路由(规则.routeAction, 渠道)
   for (const [index, 路由] of (配置.mode === 'age' ? 配置.ageRoutes! : 配置.priceRoutes!).entries()) {
-    const 错误 = 校验单个分仓路由(路由, 渠道)
+    const 错误 = 校验单个分仓路由(路由, 渠道, 配置.mode)
     if (错误) return `第${index + 1}个候选仓库：${错误}`
   }
   return ''
 }
-export function 读取分仓候选(规则: 分仓规则, 渠道: readonly 渠道配置[]): 渠道配置[] {
+export function 读取分仓候选(规则: 分仓规则, 渠道: readonly 渠道配置[]): 分仓渠道候选[] {
   if (规则.type !== '分仓规则' || 校验分仓路由(规则, 渠道)) return []
   const 配置 = 读取分仓策略(规则)
   const 路由 = 配置.mode === 'age' ? 配置.ageRoutes! : 配置.mode === 'price' ? 配置.priceRoutes! : [规则.routeAction!]
-  return 路由.map(项 => JSON.parse(JSON.stringify(渠道.find(条 => 条.id === 项.channelId)!)) as 渠道配置)
-}
-export function 分仓配置摘要(规则: 分仓规则, 渠道: readonly 渠道配置[]): string[] {
-  const 配置 = 读取分仓策略(规则), 候选 = 读取分仓候选(规则, 渠道)
-  if (配置.mode === 'age') return [格式化分仓策略(规则), ...(候选.length ? 候选.map((项, index) => `候选仓库${index + 1}：${项.warehouse} · ${项.provider} · ${项.account}；物流渠道：${项.name}`) : ['候选仓库及物流渠道配置待核查'])]
-  if (配置.mode === 'price') return [格式化分仓策略(规则), ...(候选.length ? 候选.map((项, index) => `候选组合${index + 1}：${项.warehouse} · ${项.provider} · ${项.account}；物流渠道：${项.name}`) : ['候选仓库及物流渠道配置待核查'])]
-  return [格式化分仓策略(规则), `发货仓库：${候选[0]?.warehouse || '配置待核查'}`, `物流渠道：${候选[0]?.name || '配置待核查'}`]
+  return 路由.map(项 => ({
+    ...JSON.parse(JSON.stringify(渠道.find(条 => 条.id === 项.channelId)!)) as 渠道配置,
+    ...(项.labelChannelId ? { labelChannelId: 项.labelChannelId } : {}),
+  }))
 }
 
-export function 读取分仓路由(规则: 分仓规则, 渠道: readonly 渠道配置[]): 渠道配置 | undefined {
+export function 构建分仓订单路由(渠道: 分仓渠道候选): 订单路由 {
+  return {
+    warehouse: 渠道.warehouse, warehouseProvider: 渠道.provider, warehouseAccount: 渠道.account,
+    shippingChannel: 渠道.name, shippingChannelCode: 渠道.code, shippingChannelId: 渠道.id,
+    labelMode: 渠道.labelMode === '仓配分离' ? '仓配分离' : '仓配一体',
+    ...(渠道.labelChannelId ? { labelChannelId: 渠道.labelChannelId } : {}),
+  }
+}
+
+export function 分仓面单渠道显示(项: 分仓渠道候选): string {
+  if (项.labelMode !== '仓配分离') return ''
+  if (!项.labelChannelId) return '下单时选择'
+  const 渠道 = 读取仓渠道关联面单渠道(项).find(渠道 => 渠道.id === 项.labelChannelId)
+  return 渠道 ? 面单渠道选项名称(渠道) : '配置待核查'
+}
+
+export function 分仓配置摘要(规则: 分仓规则, 渠道: readonly 渠道配置[]): string[] {
+  const 配置 = 读取分仓策略(规则), 候选 = 读取分仓候选(规则, 渠道)
+  if (配置.mode === 'age') return [格式化分仓策略(规则), ...(候选.length ? 候选.map((项, index) => {
+    const 面单 = 分仓面单渠道显示(项)
+    return `候选仓库${index + 1}：${项.warehouse} · ${项.provider} · ${项.account}；物流渠道：${项.name}${面单 ? `；面单渠道：${面单}` : ''}`
+  }) : ['候选仓库及物流渠道配置待核查'])]
+  if (配置.mode === 'price') return [格式化分仓策略(规则), ...(候选.length ? 候选.map((项, index) => `候选组合${index + 1}：${项.warehouse} · ${项.provider} · ${项.account}；物流渠道：${项.name}`) : ['候选仓库及物流渠道配置待核查'])]
+  const 面单 = 候选[0] && 分仓面单渠道显示(候选[0])
+  return [格式化分仓策略(规则), `发货仓库：${候选[0]?.warehouse || '配置待核查'}`, `物流渠道：${候选[0]?.name || '配置待核查'}`, ...(面单 ? [`面单渠道：${面单}`] : [])]
+}
+
+export function 读取分仓路由(规则: 分仓规则, 渠道: readonly 渠道配置[]): 分仓渠道候选 | undefined {
   // 库龄模式须按订单及来源库龄比较后确定，不能借用基础模式的暂存仓库。
   if (读取分仓策略(规则).mode !== 'basic') return undefined
-  if (规则.type !== '分仓规则' || 校验分仓路由(规则, 渠道)) return undefined
-  const 匹配 = 渠道.find(项 => 项.id === 规则.routeAction!.channelId)!
-  return JSON.parse(JSON.stringify(匹配)) as 渠道配置
+  return 读取分仓候选(规则, 渠道)[0]
 }

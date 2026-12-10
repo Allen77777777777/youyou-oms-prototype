@@ -12,6 +12,7 @@ import { 自动合单样例资料, 创建自动合单样例 } from './自动合�
 import { 初始化订单处理人 } from './处理人模型'
 import { 创建合单等待记录, 划分合单候选组, 计算合单放单, 读取合单分组身份, 解析合单来源时间, 是合单等待, type 合单候选, type 合单等待记录, type 合单执行结果, type 合单放单组 } from './自动合单模型'
 import { 共享合单记录, 共享合单执行结果 } from './自动合单状态'
+import { 是Temu沙盒订单 } from './展示工具'
 export { 共享合单记录, 共享合单执行结果, 读取订单合单进度, 订单正在等单, 获取最早合单到期时间 } from './自动合单状态'
 
 const 克隆 = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
@@ -42,6 +43,7 @@ export function 订单到达合单节点(orderNo: string, 前置: 合单节点�
   const matches = 共享订单.value.filter(order => order.systemOrderNo === orderNo)
   if (matches.length !== 1) return { 成功: false, 信息: '来源订单不存在或编号不唯一' }
   const order = matches[0]!
+  if (是Temu沙盒订单(order)) return { 成功: false, 信息: 'Temu 沙盒订单为只读快照' }
   if (!Number.isFinite(now) || 前置.skuResolution !== '已完成' || !['已完成', '不适用'].includes(前置.giftProcessing) || 前置.splitProcessing !== '未拆单') return { 成功: false, 信息: 'SKU、赠品与拆单前置结果尚未明确完成，不能进入合单节点' }
   if (order.manualShippingPlan?.kind === '拆分发货' || order.ruleSplitDraft) return { 成功: false, 信息: '已经拆单的订单跳过合单节点' }
   if (order.mergeNodeArrival) return { 成功: true, 信息: '已登记合单节点，重复事件不重新计时或入池' }
@@ -143,6 +145,7 @@ function 新单入池(now: number, orderNos?: readonly string[]): 结果行[] {
   const { policy, version: settingsVersion } = 克隆(共享自动合单设置.value)
   const 已处理 = new Set(共享合单记录.value.map(record => record.orderNo))
   for (const order of 共享订单.value) {
+    if (是Temu沙盒订单(order)) continue
     if (orderNos && !orderNos.includes(order.systemOrderNo)) continue
     if (已处理.has(order.systemOrderNo)) continue
     const 匹配 = 首个合单规则(order, 共享规则.value)

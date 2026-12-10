@@ -8,8 +8,10 @@ import type { 全渠道订单, 履约单摘要 } from '../全渠道订单/类型
 import { 获取商品运营人员, 处理人姓名 } from './处理人模型'
 import { 订单处理标注 } from './订单处理原型标注'
 import { 格式化包裹金额, 读取拆分包裹商品投影, type 拆分包裹商品投影 } from './拆分包裹商品投影'
+import { 是Temu沙盒订单 } from './展示工具'
 
 const props = defineProps<{ order: 全渠道订单; sourceOrder: boolean; fulfillment?: 履约单摘要; parcelView?: boolean }>()
+const 沙盒 = computed(() => 是Temu沙盒订单(props.order))
 const 展开 = ref(false)
 const 本次分配 = computed(() => props.fulfillment?.items?.filter(item => item.orderNo === props.order.systemOrderNo))
 const 本包投影 = computed<拆分包裹商品投影>(() => props.parcelView && props.fulfillment
@@ -32,6 +34,7 @@ const 展示来源金额 = computed(() => props.parcelView || props.sourceOrder 
       <OrderProductImage :src="商品.itemImageUrl" hover-preview />
       <div class="商品资料">
         <PlatformProductTitle :order="order" :item="商品" compact />
+        <div v-if="沙盒"><span>Temu 子单号</span><b>{{ 商品.externalLineId }}</b></div>
         <div><span>平台 SKU</span><b>{{ 商品.platformSku || '—' }}</b></div>
         <div><span>系统 SKU</span><b>{{ 商品.systemSku || '—' }}</b></div>
         <div v-prototype="订单处理标注.运营人员" class="商品运营人员"><span>运营人员</span><b>{{ 处理人姓名(获取商品运营人员(order, 商品)) }}</b></div>

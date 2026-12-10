@@ -3,7 +3,9 @@ import { computed, ref } from 'vue'
 import { ElFormItem, ElRadioGroup, ElRadio, ElSelect, ElOption, ElSwitch, ElInput, ElPopover, ElIcon, ElButton } from 'element-plus'
 import { QuestionFilled, Plus, Delete } from '@element-plus/icons-vue'
 import { 渠道会话 } from '../仓配管理/仓配会话'
-import { 读取分仓策略, 校验分仓策略, 分仓仓库键, type 分仓路由动作, type 分仓策略配置 } from './规则路由'
+import { 读取仓渠道关联面单渠道, type 渠道配置 } from '../仓配管理/物流渠道配置'
+import LabelChannelPicker from '../仓配管理/面单渠道选择.vue'
+import { 读取分仓策略, 校验分仓策略, 分仓仓库键, 分仓渠道可选, type 分仓路由动作, type 分仓策略配置 } from './规则路由'
 import type { 订单规则 } from './规则逻辑'
 import { 比价费用说明 } from './比价分仓'
 import { 规则标注 } from './规则标注'
@@ -16,7 +18,7 @@ const 错误 = computed(() => props.validate ? 校验分仓策略(props.rule) : 
 const 帮助打开 = ref(false)
 const 综合帮助打开 = ref(false)
 const 仓库键 = 分仓仓库键
-const 可用渠道 = computed(() => 渠道会话.value.filter(项 => 项.enabled && 项.labelMode === '仓库回传'))
+const 可用渠道 = computed(() => 渠道会话.value.filter(项 => 分仓渠道可选(项, 配置.value.mode)))
 const 仓库选项 = computed(() => [...new Map(可用渠道.value.map(项 => [仓库键(项), 项])).entries()])
 const 选中仓库 = computed(() => props.rule.routeAction ? 仓库键(props.rule.routeAction) : '')
 const 当前渠道 = computed(() => 可用渠道.value.filter(项 => 仓库键(项) === 选中仓库.value))
@@ -24,6 +26,7 @@ const 是比价 = computed(() => 配置.value.mode === 'price')
 const 综合比较 = computed(() => 配置.value.priceComparison === 'priceAge')
 const 综合判断 = computed(() => 配置.value.priceAgeLogic ?? 'priceGap')
 const 候选路由 = computed(() => 是比价.value ? (配置.value.priceRoutes ??= []) : (配置.value.ageRoutes ??= []))
+const 仓库供单提示 = '当前渠道由仓库提供面单。选择仓配分离渠道后可设置面单渠道。'
 function 选择仓库(value: string) {
   if (value === 选中仓库.value) return
   const source = 可用渠道.value.find(项 => 仓库键(项) === value)
@@ -31,13 +34,50 @@ function 选择仓库(value: string) {
   props.rule.action = source?.warehouse || ''
   emit('change')
 }
-function 选择渠道(value: string) { if (props.rule.routeAction) props.rule.routeAction.channelId = value; emit('change') }
+function 选择渠道(路由: 分仓路由动作 | undefined, value: string) {
+  if (!路由 || value === 路由.channelId) return
+  路由.channelId = value
+  delete 路由.labelChannelId
+  emit('change')
+}
+
+function 所选物流渠道(路由?: 分仓路由动作) {
+  if (!路由 || 是比价.value) return undefined
+  return 渠道会话.value.find(项 => 项.id === 路由.channelId && 仓库键(项) === 仓库键(路由))
+}
+
+function 面单配置(路由?: 分仓路由动作) {
+  const 渠道 = 所选物流渠道(路由)
+  return 渠道?.labelMode === '仓配分离' ? 渠道 : undefined
+}
+
+function 物流渠道名称(渠道: 渠道配置) {
+  const 名称 = `${渠道.name}（${渠道.code}）`
+  if (是比价.value) return 名称
+  return `${渠道.labelMode === '仓配分离' ? '仓配分离' : '仓配一体'} · ${名称}`
+}
+
+function 关联面单渠道(路由?: 分仓路由动作) {
+  const 渠道 = 面单配置(路由)
+  return 渠道 ? 读取仓渠道关联面单渠道(渠道) : []
+}
+
+function 选择面单渠道(路由: 分仓路由动作 | undefined, value: string) {
+  if (!路由) return
+  if (value) 路由.labelChannelId = value
+  else delete 路由.labelChannelId
+  emit('change')
+}
 function 空候选(): 分仓路由动作 { return { providerId: '', accountId: '', warehouseId: '', channelId: '' } }
 function 切换模式(value: string | number | boolean | undefined) {
   if (value !== 'basic' && value !== 'age' && value !== 'price') return
   配置.value.mode = value as 分仓策略配置['mode']
   if (value === 'age' && !配置.value.ageRoutes?.length) 配置.value.ageRoutes = [props.rule.routeAction ? { ...props.rule.routeAction } : 空候选()]
-  if (value === 'price' && !配置.value.priceRoutes?.length) 配置.value.priceRoutes = [props.rule.routeAction ? { ...props.rule.routeAction } : 空候选()]
+  if (value === 'price' && !配置.value.priceRoutes?.length) {
+    const 基础 = props.rule.routeAction
+    const 可比价 = 基础 && 可用渠道.value.some(项 => 项.id === 基础.channelId)
+    配置.value.priceRoutes = [基础 ? { providerId: 基础.providerId, accountId: 基础.accountId, warehouseId: 基础.warehouseId, channelId: 可比价 ? 基础.channelId : '' } : 空候选()]
+  }
   emit('change')
 }
 function 切换比较(value: string | number | boolean | undefined) {
@@ -118,7 +158,14 @@ function 选择候选仓库(index: number, key: string) {
       <div v-for="(项, index) in 候选路由" :key="index" class="库龄候选行">
         <span class="库龄候选序号">{{ String(index + 1).padStart(2, '0') }}</span>
         <ElFormItem label="发货仓库" required><ElSelect :model-value="候选仓库值(项)" :aria-label="`第${index + 1}个候选发货仓库`" placeholder="请选择发货仓库" filterable @update:model-value="选择候选仓库(index, $event)"><ElOption v-if="候选仓库值(项) && !仓库选项.some(([key]) => key === 候选仓库值(项))" :value="候选仓库值(项)" label="当前仓库不可用，请重新选择" disabled /><ElOption v-for="[key, 仓] in 仓库选项" :key="key" :label="`${仓.warehouse} · ${仓.provider} · ${仓.account}`" :value="key" :disabled="仓库已选(key, index)" /></ElSelect></ElFormItem>
-        <ElFormItem label="物流渠道" required><ElSelect v-model="项.channelId" :aria-label="`第${index + 1}个候选物流渠道`" :disabled="!项.warehouseId" :placeholder="项.warehouseId ? '请选择物流渠道' : '请先选择发货仓库'" filterable @change="emit('change')"><ElOption v-if="项.channelId && !候选渠道(项).some(条 => 条.id === 项.channelId)" :value="项.channelId" label="当前渠道不可用，请重新选择" disabled /><ElOption v-for="渠道 in 候选渠道(项)" :key="渠道.id" :value="渠道.id" :label="`${渠道.name}（${渠道.code}）`" /></ElSelect></ElFormItem>
+        <div class="候选物流字段">
+          <ElFormItem label="物流渠道" required><ElSelect :model-value="项.channelId" :aria-label="`第${index + 1}个候选物流渠道`" :disabled="!项.warehouseId" :placeholder="项.warehouseId ? '请选择物流渠道' : '请先选择发货仓库'" filterable @update:model-value="选择渠道(项, $event)"><ElOption v-if="项.channelId && !候选渠道(项).some(条 => 条.id === 项.channelId)" :value="项.channelId" label="当前渠道不可用，请重新选择" disabled /><ElOption v-for="渠道 in 候选渠道(项)" :key="渠道.id" :value="渠道.id" :label="物流渠道名称(渠道)" /></ElSelect></ElFormItem>
+          <div v-if="面单配置(项)" v-prototype="规则标注('label-channel', '仓配分离面单渠道')">
+            <LabelChannelPicker :model-value="项.labelChannelId || ''" :options="关联面单渠道(项)" @update:model-value="选择面单渠道(项, $event)" />
+          </div>
+          <ElButton v-else-if="!是比价 && 项.labelChannelId" link type="primary" @click="选择面单渠道(项, '')">清除已失效的面单渠道</ElButton>
+          <p v-else-if="所选物流渠道(项)?.labelMode === '仓库回传'" class="仓库供单提示">{{ 仓库供单提示 }}</p>
+        </div>
         <ElButton text :icon="Delete" :aria-label="`删除第${index + 1}个候选仓库`" @click="候选路由.splice(index, 1); emit('change')" />
       </div>
       <ElButton link type="primary" :icon="Plus" @click="候选路由.push(空候选()); emit('change')">{{ 是比价 ? '添加候选组合' : '添加发货仓库' }}</ElButton>
@@ -127,7 +174,12 @@ function 选择候选仓库(index: number, key: string) {
     </div>
     <div v-else class="基础分仓面板">
       <ElFormItem label="发货仓库" required><ElSelect :model-value="选中仓库" aria-label="发货仓库" placeholder="请选择发货仓库" filterable @update:model-value="选择仓库"><ElOption v-if="选中仓库 && !仓库选项.some(([key]) => key === 选中仓库)" :value="选中仓库" label="当前仓库不可用，请重新选择" disabled /><ElOption v-for="[key, 项] in 仓库选项" :key="key" :label="`${项.warehouse} · ${项.provider} · ${项.account}`" :value="key" /></ElSelect></ElFormItem>
-      <ElFormItem label="物流渠道" required><ElSelect :model-value="rule.routeAction?.channelId || ''" :disabled="!选中仓库" :placeholder="选中仓库 ? '请选择物流渠道' : '请先选择发货仓库'" aria-label="物流渠道" filterable @update:model-value="选择渠道"><ElOption v-if="rule.routeAction?.channelId && !当前渠道.some(项 => 项.id === rule.routeAction?.channelId)" :value="rule.routeAction.channelId" label="当前渠道不可用，请重新选择" disabled /><ElOption v-for="项 in 当前渠道" :key="项.id" :value="项.id" :label="`${项.name}（${项.code}）`" /></ElSelect></ElFormItem>
+      <ElFormItem label="物流渠道" required><ElSelect :model-value="rule.routeAction?.channelId || ''" :disabled="!选中仓库" :placeholder="选中仓库 ? '请选择物流渠道' : '请先选择发货仓库'" aria-label="物流渠道" filterable @update:model-value="选择渠道(rule.routeAction, $event)"><ElOption v-if="rule.routeAction?.channelId && !当前渠道.some(项 => 项.id === rule.routeAction?.channelId)" :value="rule.routeAction.channelId" label="当前渠道不可用，请重新选择" disabled /><ElOption v-for="项 in 当前渠道" :key="项.id" :value="项.id" :label="物流渠道名称(项)" /></ElSelect></ElFormItem>
+      <div v-if="面单配置(rule.routeAction)" v-prototype="规则标注('label-channel', '仓配分离面单渠道')">
+        <LabelChannelPicker :model-value="rule.routeAction?.labelChannelId || ''" :options="关联面单渠道(rule.routeAction)" @update:model-value="选择面单渠道(rule.routeAction, $event)" />
+      </div>
+      <ElButton v-else-if="rule.routeAction?.labelChannelId" link type="primary" @click="选择面单渠道(rule.routeAction, '')">清除已失效的面单渠道</ElButton>
+      <p v-else-if="所选物流渠道(rule.routeAction)?.labelMode === '仓库回传'" class="仓库供单提示">{{ 仓库供单提示 }}</p>
     </div>
     <div class="分仓库存检测">
       <div class="库存检测标题"><span>是否检测库存</span>
@@ -159,6 +211,7 @@ function 选择候选仓库(index: number, key: string) {
 .比价费用说明{font-size:12px;line-height:1.9;color:var(--yy-text-regular);background:#fff8eb;border-left:3px solid #e6a23c;padding:10px 12px;margin:-6px 0 20px;overflow-wrap:anywhere}
 .综合比较选项{display:inline-flex;align-items:center;gap:4px}.综合比较选项>.el-radio{margin-right:0}.综合问号{flex-shrink:0;font-size:14px}.综合判断选项{display:flex;flex-direction:column;align-items:stretch;width:100%}.综合条件句>.el-radio{margin:0;height:auto;min-height:32px}.综合条件句 :deep(.el-radio__label){font-size:12px;white-space:normal;line-height:1.8}.综合条件句.未选中{color:var(--yy-text-secondary)}.综合库龄口径{display:flex;flex-direction:row;align-items:center;gap:8px;margin:16px 0 0}.综合库龄口径 :deep(.el-form-item__label){margin:0;padding:0;height:auto;line-height:32px}.综合库龄口径 :deep(.el-form-item__content){flex:0 0 210px;max-width:210px}.综合帮助正文{max-height:65vh;overflow:auto;font-size:12px;line-height:1.9;color:var(--yy-text-regular);overflow-wrap:anywhere}.综合帮助正文 h4{font-size:13px;color:var(--yy-text-heading);margin:0 0 8px}.综合帮助正文 h4:not(:first-child){margin-top:16px}.综合帮助正文 p{margin:8px 0}.综合帮助正文 table{width:100%;border-collapse:collapse;margin:10px 0}.综合帮助正文 caption{text-align:left;color:var(--yy-text-secondary);font-size:12px;margin-bottom:6px}.综合帮助正文 th,.综合帮助正文 td{border:1px solid var(--yy-border);padding:7px 8px;text-align:left}.综合帮助正文 th{color:var(--yy-text-heading);background:#f7f9fc;font-weight:500}
 .库龄口径选择{max-width:260px;margin-bottom:0}.库龄口径说明{margin-bottom:24px}
+.候选物流字段{min-width:0}.候选物流字段>.el-form-item{margin-bottom:16px}.仓库供单提示{font-size:12px;line-height:1.65;color:var(--yy-text-secondary);margin:-6px 0 16px}
 .比价比较配置{margin:0 0 24px;padding-bottom:20px;border-bottom:1px solid var(--yy-border-light)}.比价比较配置>.el-form-item{margin-bottom:12px}.综合阈值配置{padding:16px;background:#fff;border:1px solid var(--yy-border-light);border-radius:4px}.综合条件句{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;line-height:1.8;color:var(--yy-text-regular)}.综合条件句+.综合条件句{margin-top:14px}.综合条件句>.el-input{width:120px;flex:0 0 120px}.综合条件句>.el-select{width:210px;flex:0 0 210px}.综合条件句>.价差币种选择{width:168px;flex:0 0 168px}.阈值币种{color:var(--yy-text-secondary);font-size:12px}.综合口径说明{font-size:12px;line-height:1.9;color:var(--yy-text-secondary);margin:12px 0 0}
-@media(max-width:1350px){.库龄候选行{grid-template-columns:22px minmax(0,1fr) 32px}.库龄候选行>.el-form-item:nth-child(3){grid-column:2;grid-row:2}.库龄候选行>.el-button{grid-column:3;grid-row:1}.库龄候选行{border-bottom:1px dashed var(--yy-border-light);margin-bottom:16px}}
+@media(max-width:1350px){.库龄候选行{grid-template-columns:22px minmax(0,1fr) 32px}.库龄候选行>.候选物流字段{grid-column:2;grid-row:2}.库龄候选行>.el-button{grid-column:3;grid-row:1}.库龄候选行{border-bottom:1px dashed var(--yy-border-light);margin-bottom:16px}}
 </style>

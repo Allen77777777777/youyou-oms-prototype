@@ -16,6 +16,7 @@ const 已实现页面: Record<string, RouteRecordRaw['component']> = {
   'oms-ebay-orders': eBay订单页面,
   'oms-temu-authorization': () => import('@/页面/Temu店铺授权/Temu店铺授权页面.vue'),
   'oms-temu-products': () => import('@/页面/Temu在线商品/Temu在线商品页面.vue'),
+  'oms-temu-price-review': () => import('@/页面/Temu半托管核价/Temu半托管核价页面.vue'),
   'oms-shipping-confirmation': () => import('@/页面/订单标发/订单标发页面.vue'),
   'oms-order-processing': () => import('@/页面/订单处理/订单处理页面.vue'),
   'oms-manual-orders': () => import('@/页面/手工订单/手工订单页面.vue'),

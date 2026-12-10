@@ -1,7 +1,7 @@
 import type { 全渠道订单 } from '../全渠道订单/类型'
 import type { AgingRecord } from '../三方仓库龄/库龄模型'
 import type { 渠道配置 } from '../仓配管理/物流渠道配置'
-import { 分仓仓库键, 读取分仓候选, 校验分仓路由, 检查分仓剩余库存, 读取分仓策略, type 分仓路由动作 } from './规则路由'
+import { 分仓仓库键, 读取分仓候选, 校验分仓路由, 检查分仓剩余库存, 读取分仓策略, type 分仓路由动作, type 分仓渠道候选 } from './规则路由'
 import type { 订单规则 } from './规则逻辑'
 import { 计算综合库龄, type 综合库龄明细 } from './综合库龄比较'
 
@@ -15,7 +15,7 @@ export interface 候选库龄资料 {
   /** 现有库存能力按订单、SKU和同一来源范围核实的分配后数量，不能使用库龄快照数量代替。 */
   remainingStock?: readonly { systemSku: string; quantity: string }[]
 }
-export interface 库龄比较项 { route: 渠道配置; ageDays: string; ageDetails: 综合库龄明细[]; snapshotDate: string }
+export interface 库龄比较项 { route: 分仓渠道候选; ageDays: string; ageDetails: 综合库龄明细[]; snapshotDate: string }
 export const 库龄分仓说明 = '按所选批次取法取得每个 SKU 的来源库龄，多 SKU 累加比较，不乘商品件数；优先分配综合库龄最高的仓库。'
 
 /** 只读候选排序，不分配批次、不扣减库存，也不把快照在库量当成实时可用量。 */
@@ -28,7 +28,7 @@ export function 计算库龄分仓(规则: 订单规则, 订单: 全渠道订单
   const 候选 = 读取分仓候选(规则, 渠道)
   const 取法 = (读取分仓策略(规则) as { ageBatchPreference?: 'recent' | 'all' }).ageBatchPreference ?? 'all'
   if (!['recent', 'all'].includes(取法)) return { ranked, skipped, gates: ['请选择有效的库龄批次取法'], route: undefined }
-  const 待比较: 渠道配置[] = []
+  const 待比较: 分仓渠道候选[] = []
   for (const 仓 of 候选) {
     const 来源列表 = 资料.filter(项 => 分仓仓库键(项.scope) === 分仓仓库键(仓))
     if (来源列表.length !== 1) { gates.push(`${仓.warehouse}：未取得唯一的库龄来源资料`); continue }

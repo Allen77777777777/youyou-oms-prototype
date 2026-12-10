@@ -17,6 +17,18 @@ export function 展示计划数量(商品: { fulfillableQuantity?: number }[], �
 
 export interface 作业行 { key: string; order: 全渠道订单; fulfillment?: 履约单摘要; execution?: 仓库执行; stage: 订单处理状态 }
 
+export function 是Temu沙盒订单(订单: 全渠道订单): boolean {
+  return 订单.prototypeSource === 'temuSandbox'
+}
+
+/** 保留父单标识，在作业侧只投影明确由卖家负责的子单。 */
+export function 获取订单处理来源(订单: 全渠道订单): 全渠道订单 | undefined {
+  if (!是Temu沙盒订单(订单)) return 订单.fulfillmentMode === '自配送' ? 订单 : undefined
+  const 卖家商品 = 订单.items.filter(商品 => 商品.fulfillmentMode === '自配送')
+  if (!卖家商品.length) return undefined
+  return { ...订单, items: 卖家商品 }
+}
+
 /** 列表及仓库筛选共用实际路由；完整身份包含账号，不把同仓不同账号压成首条。 */
 export function 获取作业路由(行: 作业行) {
   const 有效路由 = 行.order.fulfillmentOrders.filter(项 => 项.isActive).map(项 => 项.route)
@@ -34,7 +46,7 @@ export function 获取作业路由(行: 作业行) {
 export function 命中作业仓库(行: 作业行, 仓库: string) {
   return !仓库 || 获取作业路由(行).some(项 => 项.warehouse === 仓库)
 }
-export type 作业关注 = '全部' | '可审核' | '审核待处理' | '可推仓' | '结果待核查' | '下单失败' | '待出库' | '部分出库' | '出库异常' | '取消中' | '待标发' | '标发中' | '标发失败' | '标发成功' | '无需标发' | '无标发记录' | '发货审核失败'
+export type 作业关注 = '全部' | '可审核' | '审核待处理' | '待面单' | '可推仓' | '结果待核查' | '下单失败' | '待出库' | '部分出库' | '出库异常' | '取消中' | '待标发' | '标发中' | '标发失败' | '标发成功' | '无需标发' | '无标发记录' | '发货审核失败'
 
 /** 快捷关注只筛选已存在的事实，不写入订单或仓库状态。 */
 export function 命中作业关注(行: 作业行, 关注: 作业关注, 阻断: string[], 标发状态?: string): boolean {
@@ -43,7 +55,8 @@ export function 命中作业关注(行: 作业行, 关注: 作业关注, 阻断:
   if (关注 === '可审核') return 行.stage === '待审核' && !阻断.length
   if (关注 === '审核待处理') return 行.stage === '待审核' && !!阻断.length
   if (关注 === '可推仓') return 行.stage === '待推单' && !阻断.length
-  if (关注 === '结果待核查') return !!行.execution?.待核查 || 行.execution?.状态 === '下单中'
+  if (关注 === '待面单') return 行.stage === '待推单' && !!行.fulfillment?.temuLogistics && !行.fulfillment.temuLogistics.label
+  if (关注 === '结果待核查') return !!行.execution?.待核查 || 行.execution?.状态 === '下单中' || 行.fulfillment?.temuLogistics?.phase === '待核查'
   if (关注 === '部分出库') return !!行.fulfillment && 行.fulfillment.shippedQuantity > 0 && 行.fulfillment.shippedQuantity < 行.fulfillment.plannedQuantity
   if (['下单失败', '待出库', '出库异常', '取消中'].includes(关注)) return 行.execution?.状态 === 关注
   if (是手工订单(行.order) && 行.stage === '已发货') return 关注 === '无需标发'

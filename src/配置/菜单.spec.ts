@@ -14,6 +14,11 @@ describe('菜单配置', () => {
     expect(new Set(页面.map((菜单) => 菜单.路径)).size).toBe(页面.length)
   })
 
+  it('在销售订单菜单中将 Temu 半托管核价放在 Temu 在线商品后', () => {
+    const 销售订单菜单 = 菜单配置.find(菜单 => 菜单.id === 'oms')?.子菜单?.find(分组 => 分组.id === 'oms-sales-order')
+    expect(销售订单菜单?.子菜单?.slice(-2).map(菜单 => 菜单.标题)).toEqual(['Temu在线商品', 'Temu半托管核价'])
+  })
+
   it('包含用户确认的 OMS 页面', () => {
     const 标题 = 获取全部页面菜单().map((菜单) => 菜单.标题)
     expect(标题).toEqual(expect.arrayContaining([

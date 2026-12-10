@@ -10,6 +10,7 @@ import { 读取审单重跑状态, 记录已完成审单 } from './审单重跑'
 import { 初始化订单处理人 } from './处理人模型'
 import { 订单正在等单, 读取订单合单进度 } from './自动合单状态'
 import { 共享自动合单设置 } from '../业务配置/自动合单设置'
+import { 是Temu沙盒订单 } from './展示工具'
 
 type 执行明细 = { 订单号: string; 结果: 规则分流结果 | '跳过'; 原因: string }
 export interface 审单规则执行结果 { 总数: number; 人工截留: number; 审核通过: number; 未匹配转异常: number; 发货条件拦截: number; 跳过: number; 明细: 执行明细[] }
@@ -120,13 +121,13 @@ function 执行审单(待审: 全渠道订单[], 来源: 规则轮次来源): �
 
 /** 对待审核及仅未匹配异常的自配送订单执行，独立于分页、筛选及勾选；定时轮次按单限制重跑。 */
 export function 执行待审核规则轮次(来源: '立即执行' | '定时执行'): 审单规则执行结果 {
-  return 执行审单(共享订单.value.filter(单 => 单.fulfillmentMode === '自配送' && (单.processingStatus === '待审核' || 是未匹配审单异常(单))), 来源)
+  return 执行审单(共享订单.value.filter(单 => !是Temu沙盒订单(单) && 单.fulfillmentMode === '自配送' && (单.processingStatus === '待审核' || 是未匹配审单异常(单))), 来源)
 }
 
 /** 放单并完成路由后接续首轮；完整来源一起进入审核，不把放单当作审核通过。 */
 export function 执行合单后首轮审单(订单号: string[]): 审单规则执行结果 {
   const 范围 = new Set(关联人工发货订单号(人工发货上下文(), 订单号))
-  const 来源单 = 共享订单.value.filter(单 => 范围.has(单.systemOrderNo) && 单.fulfillmentMode === '自配送' && 单.processingStatus === '待审核')
+  const 来源单 = 共享订单.value.filter(单 => !是Temu沙盒订单(单) && 范围.has(单.systemOrderNo) && 单.fulfillmentMode === '自配送' && 单.processingStatus === '待审核')
   return 执行审单(来源单.some(单 => 单.initialReviewPending) ? 来源单 : [], '新单首轮')
 }
 

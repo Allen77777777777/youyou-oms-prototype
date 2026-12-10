@@ -2,6 +2,8 @@ import { ref } from 'vue'
 import { 保存包裹投保, 读取包裹投保, 投保副本一致 } from './履约投保'
 import { 渠道会话 } from '../仓配管理/渠道状态'
 import { 全渠道订单模拟数据 } from '../全渠道订单/模拟数据'
+import Temu沙盒快照 from '../全渠道订单/Temu沙盒订单.json'
+import { 生成Temu沙盒订单 } from '../全渠道订单/Temu沙盒订单适配'
 import { 是未匹配审单异常 } from '../全渠道订单/类型'
 import type { 全渠道订单, 订单路由, 履约单摘要, 人工发货方案, 审核记录 } from '../全渠道订单/类型'
 import { 创建订单标志演示, 订单标志演示证据 } from './订单标志演示'
@@ -25,12 +27,87 @@ import { 订单正在等单 } from './自动合单状态'
 import { 共享规则 } from '../订单规则/演示会话'
 import { 审单运费输入快照 } from '../订单规则/审单条件判定'
 import { 准备包裹收件请求, 保存包裹收件请求, 创建包裹收件请求标识, 读取共同履约请求路由, 校验推仓请求收件资料, type 包裹收件请求准备 } from './请求收件准备'
+import { Temu仓配分离试点 } from '../仓配管理/Temu仓配分离配置'
+import { 读取仓渠道关联面单渠道, type 渠道配置 } from '../仓配管理/物流渠道配置'
+import type { 面单渠道 } from '../仓配管理/面单渠道目录'
+import { 查找Temu发货仓映射 } from '../仓配管理/平台物流模型'
+import { platformServiceRows } from '../仓配管理/平台物流服务目录'
+import { Temu本包平台已发货, Temu请求来源, Temu物流作废原因上限, Temu物流动作名称, 当前Temu推仓面单, 生成Temu模拟面单, 校验人工面单资料, type 人工面单资料, type Temu履约绑定, type Temu物流动作, type Temu推仓面单, type Temu物流单 } from './Temu仓配分离'
 
 // 所有写操作只在本次浏览器会话内演示；订单详情与作业工作台引用同一主事实。
 export const 演示路由: 订单路由[] = [
   { warehouse: '万邑通美西仓', warehouseProvider: '万邑通', warehouseAccount: '万邑通 · 北美主体', shippingChannel: 'USPS Ground Advantage', shippingChannelCode: 'WYT-USPS-GA', shippingChannelId: 'DEMO-CF-CHANNEL-WYT', labelMode: '仓配一体' },
   { warehouse: '谷仓美东仓', warehouseProvider: '谷仓', warehouseAccount: '谷仓 · 北美主体', shippingChannel: 'FedEx Home Delivery', shippingChannelCode: 'GC-FEDEX-HD', shippingChannelId: 'DEMO-CF-CHANNEL-GC', labelMode: '仓配一体' },
 ]
+
+const 试点仓 = Temu仓配分离试点
+const Temu演示路由: 订单路由 = {
+  warehouse: 试点仓.warehouse, warehouseProvider: 试点仓.warehouseProvider, warehouseAccount: 试点仓.warehouseAccount,
+  shippingChannel: 试点仓.channelName, shippingChannelCode: 试点仓.channelCode, shippingChannelId: 试点仓.channelId, labelMode: '仓配分离',
+}
+
+function 路由仓渠道(路由: 订单路由): 渠道配置 | undefined {
+  const 匹配 = 渠道会话.value.filter(项 => 项.id === 路由.shippingChannelId && 项.provider === 路由.warehouseProvider && 项.account === 路由.warehouseAccount && 项.warehouse === 路由.warehouse && 项.code === 路由.shippingChannelCode)
+  return 匹配.length === 1 ? 匹配[0] : undefined
+}
+
+function 渠道转路由(渠道: 渠道配置): 订单路由 {
+  return { warehouse: 渠道.warehouse, warehouseProvider: 渠道.provider, warehouseAccount: 渠道.account,
+    shippingChannel: 渠道.name, shippingChannelCode: 渠道.code, shippingChannelId: 渠道.id,
+    labelMode: 渠道.temuSeparationEnabled && 渠道.labelMode === '仓配分离' ? '仓配分离' : '仓配一体' }
+}
+
+export function 当前待审核仓库物流(订单: 全渠道订单): 订单路由 | undefined {
+  const 路由 = 订单.defaultRoute
+  if (!路由) return
+  const 渠道 = 路由仓渠道(路由)
+  if (!渠道) return 路由
+  const 当前 = 渠道转路由(渠道)
+  if (当前.labelMode === '仓配分离' && 路由.labelChannelId) 当前.labelChannelId = 路由.labelChannelId
+  return 当前
+}
+
+function 解析Temu履约绑定(订单: 全渠道订单, 路由: 订单路由): Temu履约绑定[] | string {
+  const 包裹 = 订单.temuShippingDemo
+  if (订单.platformCode !== 'Temu' || 订单.fulfillmentMode !== '自配送' || !包裹?.siteCode || 订单.manualShippingPlan) return '仓配分离原型仅适用于已准备包裹资料的 Temu 卖家自发货单包订单'
+  if (![包裹.weightKg, 包裹.lengthCm, 包裹.widthCm, 包裹.heightCm].every(值 => Number.isFinite(值) && 值 > 0)) return '请先核实包裹实际重量和尺寸'
+  const 渠道 = 路由仓渠道(路由)
+  if (!渠道) return '仓渠道不存在或身份不唯一，请重新核对仓库物流'
+  const 关联 = 读取仓渠道关联面单渠道(渠道).filter(项 => !项.siteCode || 项.siteCode === 包裹.siteCode)
+  if (!关联.length) return '仓渠道未启用仓配分离，或未关联订单销售站点的面单渠道'
+  const 三边 = [包裹.lengthCm, 包裹.widthCm, 包裹.heightCm].sort((a, b) => b - a)
+  const 上限 = [渠道.maxLength, 渠道.maxWidth, 渠道.maxHeight]
+  if ((渠道.countries.length && !渠道.countries.includes(订单.address.countryCode)) ||
+      (渠道.minWeight != null && 包裹.weightKg < 渠道.minWeight) || (渠道.maxWeight != null && 包裹.weightKg > 渠道.maxWeight) ||
+      上限.some((值, i) => 值 != null && 三边[i]! > 值)) return '当前地址或包裹重量尺寸超出所选仓渠道限制'
+  const 平台仓 = 关联.some(项 => 项.type === '平台物流') ? 查找Temu发货仓映射(渠道, 订单.storeId, 包裹.siteCode) : undefined
+  if (平台仓?.pushOrderToOpenPlatform === true) return '该 Temu 发货仓存在平台代推能力，当前直连仓演示不使用此路径'
+  const 候选 = 关联.flatMap((项): Temu履约绑定[] => {
+    const 平台服务 = 项.type === '平台物流'
+    if (平台服务 && !平台仓) return []
+    const 服务 = 平台服务 ? platformServiceRows.value.find(记录 => 记录.id === 项.id) : undefined
+    return [{ shopId: 订单.storeId, siteCode: 包裹.siteCode, serviceId: 项.id,
+      serviceName: 服务 ? `${服务.shippingCompanyName} · ${服务.shipLogisticsType}` : 项.name,
+      warehouseId: 平台服务 ? 平台仓!.warehouseId : '', channelType: 项.type }]
+  })
+  return 候选.length ? 候选 : '该订单店铺或站点缺少有效授权，或没有唯一可购单的 Temu 发货仓映射'
+}
+
+export function 解析订单面单渠道(订单: 全渠道订单, 路由: 订单路由): 面单渠道[] | string {
+  if (路由.labelMode !== '仓配分离') return []
+  const 候选 = 解析Temu履约绑定(订单, 路由)
+  return typeof 候选 === 'string' ? 候选 : 候选.map(项 => ({
+    id: 项.serviceId, name: 项.serviceName, type: 项.channelType ?? '平台物流', siteCode: 项.siteCode,
+  }))
+}
+
+export function 订单可选仓库物流(订单?: 全渠道订单): 订单路由[] {
+  if (!订单) return 演示路由
+  const 已有候选 = 演示路由.map(路由 => { const 渠道 = 路由仓渠道(路由); return 渠道 ? 渠道转路由(渠道) : 路由 })
+  const Temu候选 = 订单.temuShippingDemo ? 渠道会话.value.filter(渠道 => 渠道.enabled && (渠道.id === 试点仓.channelId || 渠道.temuSeparationEnabled)).map(渠道转路由) : []
+  return [...new Map([...已有候选, ...Temu候选].map(路由 => [路由.shippingChannelId, 路由])).values()]
+    .filter(路由 => 路由.labelMode === '仓配一体' || typeof 解析Temu履约绑定(订单, 路由) !== 'string')
+}
 
 export function 创建作业样例(序号: number, 覆盖: Partial<全渠道订单> = {}): 全渠道订单 {
   const 原单 = structuredClone(全渠道订单模拟数据[0]!)
@@ -100,6 +177,66 @@ const 标发样例 = [1, 2, 3, 4, 5, 6].map((序号) => {
   return 订单
 })
 const 操作样例 = 创建操作演示(创建作业样例)
+const Temu平台面单演示单 = 创建作业样例(631, {
+  systemOrderNo: 'OMS-DEMO-TEMU-LABEL-01', platformCode: 'Temu', platformOrderId: 'PO-DEMO-TEMU-LABEL-01', platformOrderNo: 'PO-DEMO-TEMU-LABEL-01',
+  storeId: 试点仓.shopId, storeName: '优优家居跨境店', platformOrderStatus: '2', defaultRoute: { ...Temu演示路由 },
+  orderedAt: '2026-12-09 08:20:00 UTC+8', paidAt: '2026-12-09 08:21:00 UTC+8', createdAt: '2026-12-09 08:22:00 UTC+8',
+  lastSyncedAt: '2026-12-09 08:22:00 UTC+8', shipByAt: '2026-12-10 18:00:00 UTC+8', shipByLabel: '12-10 18:00',
+  temuShippingDemo: { siteCode: 试点仓.siteCode, weightKg: 1.2, lengthCm: 28, widthCm: 20, heightCm: 12, result: '平台先显示已发货' },
+  address: { ...全渠道订单模拟数据[0]!.address, fullName: 'Temu 演示收件人', addressLine1: '120 Demo Avenue', addressLine2: '', city: 'Los Angeles', postalCode: '90001' },
+  items: ['折叠收纳盒', '桌垫'].map((名称, 序号) => ({ ...全渠道订单模拟数据[0]!.items[序号]!,
+    externalLineId: `O-DEMO-TEMU-LABEL-0${序号 + 1}`, platformItemId: `TM-DEMO-${序号 + 1}`, platformSku: `TM-US-DEMO-${序号 + 1}`,
+    platformItemTitle: 名称, platformVariant: '标准款', systemItemName: 名称, systemSku: `DEMO-TEMU-LABEL-0${序号 + 1}`,
+    orderedQuantity: 2 - 序号, fulfillableQuantity: 2 - 序号,
+  })),
+})
+function 创建Temu物流作业样例(序号: number, 阶段: '待下单' | '待核查' | '已确认未生效' | '可推仓'): 全渠道订单 {
+  const 单 = structuredClone(Temu平台面单演示单)
+  单.systemOrderNo = `OMS-DEMO-TEMU-LABEL-0${序号}`
+  单.platformOrderId = 单.platformOrderNo = `PO-DEMO-TEMU-LABEL-0${序号}`
+  单.processingStatus = '待推单'
+  单.defaultRoute = { ...Temu演示路由, ...(序号 === 4 ? { labelChannelId: 试点仓.serviceId } : {}) }
+  单.items = 单.items.map((行, index) => ({ ...行, externalLineId: `O-DEMO-TEMU-${序号}-0${index + 1}` }))
+  const 时间 = `2026-12-09 09:0${序号}:00 UTC+8`
+  单.reviews = [{ round: 1, type: '人工审核', triggerSource: '人工审核', status: '已通过', completedAt: 时间 }]
+  const fulfillmentOrderNo = `FL-${单.systemOrderNo}-R1`
+  const 履约: 履约单摘要 = { fulfillmentOrderNo, isActive: true, status: '待执行', route: { ...单.defaultRoute },
+    plannedQuantity: 3, shippedQuantity: 0, items: 单.items.map(行 => ({ orderNo: 单.systemOrderNo, externalLineId: 行.externalLineId, quantity: 行.fulfillableQuantity! })) }
+  const 服务 = platformServiceRows.value.find(项 => 项.id === 试点仓.serviceId)
+  const 绑定 = { shopId: 单.storeId, siteCode: 试点仓.siteCode, serviceId: 试点仓.serviceId, warehouseId: 试点仓.temuWarehouseId,
+    serviceName: 服务 ? `${服务.shippingCompanyName} · ${服务.shipLogisticsType}` : 'USPS · Ground Advantage' }
+  // 待下单和确认未生效的样例允许在审核时选定的美国服务范围内，验证本次实际配置的渠道。
+  const 下单候选 = 阶段 === '待下单' || 阶段 === '已确认未生效'
+    ? platformServiceRows.value.filter(项 => 项.siteCode === 绑定.siteCode).map(项 => ({ ...绑定, serviceId: 项.id, serviceName: `${项.shippingCompanyName} · ${项.shipLogisticsType}` }))
+    : [绑定]
+  const no = `LO-${fulfillmentOrderNo}`
+  const packageSn = `PKG-${fulfillmentOrderNo}`
+  const trackingNumber = `TM-${fulfillmentOrderNo}`
+  const 物流单: NonNullable<履约单摘要['temuLogistics']> = { no, binding: 阶段 === '待下单' && !单.defaultRoute.labelChannelId ? { ...绑定, serviceId: '', serviceName: '' } : 绑定, serviceOptions: 下单候选,
+    status: 阶段 === '待下单' ? '待下单' : 阶段 === '可推仓' ? '下单成功' : '下单失败', phase: 阶段,
+    createdAt: 时间, updatedAt: 时间, events: [{ time: 时间, action: '审核通过', result: '待下单', reason: '已固化本次仓路由、平台仓和候选平台渠道' }] }
+  if (阶段 !== '待下单') {
+    物流单.requestRef = `${no}-1`
+    物流单.request = { source: Temu请求来源(单, 履约), channelId: `DEMO-CHANNEL-${fulfillmentOrderNo}` }
+    物流单.replay = 阶段 === '待核查' ? '购单超时' : '平台先显示已发货'
+    物流单.events.push({ time: 时间, action: '申请面单', result: 阶段 === '待核查' ? '待核查' : '已受理',
+      reason: 阶段 === '待核查' ? '提交超时，须使用原申请编号核对' : '已提交购单请求', requestRef: 物流单.requestRef })
+  }
+  if (阶段 === '待核查') 物流单.reason = '提交超时，结果待核查。请同步下单结果。'
+  if (阶段 === '已确认未生效') {
+    物流单.reason = '平台已明确返回原购单未生效，未创建包裹或面单'
+    物流单.events.push({ time: 时间, action: '查询购单', result: 阶段, reason: 物流单.reason, requestRef: 物流单.requestRef })
+  }
+  if (阶段 === '可推仓') {
+    单.platformOrderStatus = '4'
+    Object.assign(物流单, { packageSn, trackingNumber, platformShippedForPackage: packageSn, label: 生成Temu模拟面单(packageSn, trackingNumber) })
+    物流单.events.push({ time: 时间, action: '查询购单', result: '购单成功', reason: '按原包取得运单及跟踪号' },
+      { time: 时间, action: '取面单', result: '面单可用', reason: '已取得原包面单，等待推仓' })
+  }
+  履约.temuLogistics = 物流单
+  单.fulfillmentOrders = [履约]
+  return 单
+}
 const 拆分阶段样例 = 创建拆分发货阶段演示(创建作业样例, 演示路由)
 export const 已发货详情样例 = 创建已发货详情演示(创建作业样例, 演示路由)
 export const 评价跟踪OMS样例 = 创建评价跟踪OMS演示(创建作业样例, 演示路由)
@@ -118,11 +255,19 @@ export const 共享订单 = ref<全渠道订单[]>([
   ...创建手工订单演示(演示路由[0]!),
   ...创建投保演示(创建作业样例, 演示路由[0]!),
   createMailReshipHistoryOrder(演示路由[0]!),
+  Temu平台面单演示单,
+  创建Temu物流作业样例(2, '待核查'), 创建Temu物流作业样例(3, '可推仓'),
+  创建Temu物流作业样例(4, '待下单'), 创建Temu物流作业样例(5, '已确认未生效'),
+  创建Temu物流作业样例(6, '待下单'), 创建Temu物流作业样例(7, '已确认未生效'),
+  ...生成Temu沙盒订单(Temu沙盒快照),
 ])
 // 固定样例完整组装后只保存一次分配依据；后续读取和 SKU 主数据变化均不重算存量。
-for (const 订单 of 共享订单.value) 初始化订单处理人(订单, '2026-11-13T00:00:00Z')
+for (const 订单 of 共享订单.value) {
+  if (订单.prototypeSource !== 'temuSandbox') 初始化订单处理人(订单, '2026-11-13T00:00:00Z')
+}
 
 export interface 仓库执行 {
+  temuLabel?: Temu推仓面单
   /** 首次本地推仓读取的投保要求，重试继续沿用。 */
   insuranceRequired?: boolean
   履约单号: string
@@ -205,15 +350,16 @@ function 审核单项阻断原因(订单: 全渠道订单, 库存: string = '充
   // 本工作台只接收已准入六态；准入前非 PAID 不进入，准入后非 PAID 更新先由平台适配链路转为异常。
   if (订单.items.some((行) => 行.skuResolutionStatus !== '成功' || !行.systemSku?.trim())) 原因.push('SKU 映射未完整识别；请由中台商品资料责任方处理')
   if (![订单.address.fullName, 订单.address.countryCode, 订单.address.addressLine1].every(项 => 项?.trim())) 原因.push('收件人、收货国家或详细地址缺失')
+  const 当前路由 = 当前待审核仓库物流(订单)
   if (!订单.manualShippingPlan) {
-    const 路由 = 订单.defaultRoute
+    const 路由 = 当前路由
     if (!路由?.warehouse?.trim()) 原因.push('未分配发货仓库，请先修改仓库物流')
     if (!路由?.warehouseProvider?.trim() || !路由.warehouseAccount?.trim()) 原因.push('仓储服务商或仓库账号缺失')
     if (!路由?.shippingChannel?.trim() || !路由.shippingChannelCode?.trim()) 原因.push('未分配物流渠道或渠道代码缺失，请先修改仓库物流')
   }
   // 拆分方案按包校验库存时已经逐行验证仓库 SKU；普通和合并发货按本次实际仓库账号取配对。
   if (订单.manualShippingPlan?.kind !== '拆分发货') {
-    const 路由 = 订单.manualShippingPlan?.packages[0]?.route ?? 订单.defaultRoute
+    const 路由 = 订单.manualShippingPlan?.packages[0]?.route ?? 当前路由
     if (路由?.warehouse && 路由.warehouseProvider && 路由.warehouseAccount) {
       for (const 行 of 订单.items.filter(行 => 行.systemSku && 行.skuResolutionStatus === '成功' && (行.fulfillableQuantity ?? 0) > 0)) {
         const 结果 = 核查发货仓库SKU(路由, 行.systemSku!)
@@ -223,7 +369,13 @@ function 审核单项阻断原因(订单: 全渠道订单, 库存: string = '充
   }
   const 标志 = 计算订单标志(订单, 订单标志演示证据).filter(项 => 项.code === 'REFUND' || 项.code === 'CANCEL')
   if (标志.length) 原因.push(`当前订单含${标志.map(项 => `“${项.text}”`).join('、')}标志，默认不允许审核通过，请先核实退款或取消事实`)
-  if (!订单.manualShippingPlan && 订单.defaultRoute?.labelMode === '仓配分离') 原因.push('仓配分离的一期交付范围待确认')
+  if (!订单.manualShippingPlan && 当前路由?.labelMode === '仓配分离') {
+    const 绑定 = 解析Temu履约绑定(订单, 当前路由)
+    if (typeof 绑定 === 'string') 原因.push(绑定)
+    else if (当前路由.labelChannelId && !绑定.some(项 => 项.serviceId === 当前路由.labelChannelId)) 原因.push('预选面单渠道对本单已不可用，请重新选择')
+    if (订单.platformOrderStatus !== '2') 原因.push('仓配分离履约须在平台仍待发货时开始审核')
+  }
+  if (订单.manualShippingPlan?.packages.some(包 => 路由仓渠道(包.route)?.temuSeparationEnabled)) 原因.push('拆合发货方案中的仓渠道已切换至仓配分离，请重新选择适用渠道')
   if (订单.manualShippingPlan?.kind !== '拆分发货' && 库存 !== '充足') 原因.push(`中台库存${库存}；本轮不允许审核通过`)
   if (订单.fulfillmentOrders.some((履约) => 履约.isActive)) 原因.push('已有有效履约路径，禁止重复生成')
   if (!可发数量有效(订单)) 原因.push('可履约数量缺失或不合法')
@@ -369,8 +521,19 @@ export function 提交审核轮次(订单号: string, 期望版本: number, 审�
         新履约.set(履约.fulfillmentOrderNo, 履约)
       }
     } else {
-      const 履约: 履约单摘要 = { fulfillmentOrderNo: `FL-${单.systemOrderNo}-R${单.reviews.length}`, status: '待执行', isActive: true, route: { ...单.defaultRoute! }, plannedQuantity: 单.items.reduce((总, 行) => 总 + 行.fulfillableQuantity!, 0), shippedQuantity: 0,
+      const 当前路由 = 当前待审核仓库物流(单)!
+      const 履约: 履约单摘要 = { fulfillmentOrderNo: `FL-${单.systemOrderNo}-R${单.reviews.length}`, status: '待执行', isActive: true, route: { ...当前路由 }, plannedQuantity: 单.items.reduce((总, 行) => 总 + 行.fulfillableQuantity!, 0), shippedQuantity: 0,
         items: 单.items.filter(行 => (行.fulfillableQuantity ?? 0) > 0).map(行 => ({ orderNo: 单.systemOrderNo, externalLineId: 行.externalLineId, quantity: 行.fulfillableQuantity! })) }
+      if (履约.route.labelMode === '仓配分离') {
+        const 候选 = 解析Temu履约绑定(单, 履约.route)
+        if (typeof 候选 !== 'string' && 候选.length) {
+          const 时间 = 演示时间()
+          履约.temuLogistics = { no: `LO-${履约.fulfillmentOrderNo}`, status: '待下单', phase: '待下单',
+            binding: 候选.find(项 => 项.serviceId === 履约.route.labelChannelId) ?? (候选.length === 1 ? 候选[0]! : { ...候选[0]!, serviceId: '', serviceName: '', channelType: undefined }), serviceOptions: 候选,
+            createdAt: 时间, updatedAt: 时间, events: [{ time: 时间, action: '审核通过', result: '待下单', reason: '已固化本次仓路由和可选面单渠道' }] }
+        }
+      }
+      if (单.defaultRoute?.labelMode !== 当前路由.labelMode) 单.defaultRoute = { ...当前路由 }
       单.fulfillmentOrders.push(履约)
       新履约.set(履约.fulfillmentOrderNo, 履约)
     }
@@ -422,6 +585,159 @@ export function 执行演示合并保存并审核(方案列表: 人工发货方�
   return { 成功: true, 信息: `已保存并审核 ${方案列表.length} 组合并发货方案，${来源数} 张来源订单进入待推单，生成 ${方案列表.length} 张共享履约单；本次未推仓` }
 }
 
+function Temu购单候选结果(订单: 全渠道订单, 履约: 履约单摘要): Temu履约绑定[] | string {
+  const 单 = 履约.temuLogistics
+  if (!单) return '缺少物流下单记录'
+  const 当前候选 = 解析Temu履约绑定(订单, 履约.route)
+  if (typeof 当前候选 === 'string') return 当前候选
+  const 审核候选 = 单.serviceOptions ?? [单.binding]
+  const 有效候选 = 当前候选.filter(项 => 审核候选.some(原 => 原.serviceId === 项.serviceId &&
+    原.shopId === 项.shopId && 原.siteCode === 项.siteCode && 原.warehouseId === 项.warehouseId &&
+    (原.channelType ?? '平台物流') === (项.channelType ?? '平台物流')))
+  return 有效候选.length ? 有效候选 : '审核后的发货仓或关联面单渠道已变更，请重新确认履约'
+}
+
+export function 读取Temu购单渠道候选(订单: 全渠道订单, 履约: 履约单摘要): Temu履约绑定[] {
+  const 结果 = Temu购单候选结果(订单, 履约)
+  return typeof 结果 === 'string' ? [] : 结果
+}
+
+export function 预检Temu物流动作(订单: 全渠道订单, 履约: 履约单摘要, 动作: Temu物流动作, serviceId?: string): string {
+  const 单 = 履约.temuLogistics
+  if (!单 || !履约.isActive || 履约.route.labelMode !== '仓配分离') return '物流单或有效履约已变化，请刷新后核实'
+  if (动作 === '查询购单') return 单.requestRef && ['待查询', '待核查'].includes(单.phase) ? '' : '当前没有需要查询的购单请求'
+  if (动作 === '重新下单' || 动作 === '作废') {
+    if (单.phase === '待核查') return '原购单结果待核查，请先同步下单结果'
+    if (单.phase !== '已确认未生效' || 单.status !== '下单失败' || !单.requestRef || !单.request ||
+      单.packageSn || 单.trackingNumber || 单.label || 单.platformShippedForPackage) return '仅原下单已确认未生效且未生成包裹或面单的失败单可再次提交物流下单或作废'
+    if (履约.shippedQuantity !== 0 || 履约.shippedAt || 仓库执行记录.value.some(项 => 项.履约单号 === 履约.fulfillmentOrderNo)) return '当前履约已有关联仓单或出库事实，请先核查原执行'
+    if (动作 === '作废') return ''
+  }
+  const 可作业 = 订单.processingStatus === '待推单' && !订单.blockReason && !订单.cancelledAt && !履约.shippedQuantity &&
+    订单.reviews[订单.reviews.length - 1]?.status === '已通过' && 操作核查证据.value[订单.systemOrderNo]?.平台允许 !== false &&
+    !仓库执行记录.value.some(项 => 项.履约单号 === 履约.fulfillmentOrderNo)
+  if (!可作业) return '当前履约不可申请或交付面单，请先核查订单和仓库执行'
+  if (动作 === '取面单') {
+    if (单.phase !== '待取面单' || !单.packageSn || !单.trackingNumber) return '当前尚未取得已确认的包裹和跟踪号'
+    if (单.request?.source !== Temu请求来源(订单, 履约) || (订单.platformOrderStatus !== '2' && !Temu本包平台已发货(订单, 履约))) return '原包资料或平台状态已变化，请核查原运单'
+    return ''
+  }
+  if (动作 === '申请面单' && (单.phase !== '待下单' || 单.requestRef)) return '已有购单请求，请核对本单当前下单结果'
+  if (订单.platformOrderStatus !== '2' || (演示库存.value[订单.systemOrderNo] ?? '充足') !== '充足') return '平台状态或库存已变化，暂不能申请面单'
+  if (订单.fulfillmentOrders.some(项 => 项 !== 履约 && 项.temuLogistics?.requestRef && 项.temuLogistics.status !== '已作废')) return '已有覆盖本订单的面单办理记录，请先处理原运单'
+  const 候选 = Temu购单候选结果(订单, 履约)
+  if (typeof 候选 === 'string') return 候选
+  const 预选 = serviceId || (动作 === '申请面单' ? 履约.route.labelChannelId : undefined)
+  if (预选) return 候选.some(项 => 项.serviceId === 预选) ? '' : '所选面单渠道已无效，请重新选择'
+  return 候选.length === 1 ? '' : '请选择本包裹使用的面单渠道'
+}
+
+/** 浏览器会话内模拟原单异步回执。每次只认领当前原请求及对应阶段。 */
+function 安排Temu自动处理(订单号: string, 履约单号: string, 单: Temu物流单, 动作: '查询购单' | '取面单') {
+  const 原请求 = 单.requestRef
+  const 期望阶段 = 动作 === '查询购单' ? '待查询' : '待取面单'
+  if (!原请求 || 单.automaticPending || 单.phase !== 期望阶段) return
+  单.automaticPending = true
+  setTimeout(() => {
+    const 订单 = 共享订单.value.find(项 => 项.systemOrderNo === 订单号)
+    const 现行物流单 = 订单?.fulfillmentOrders.find(项 => 项.fulfillmentOrderNo === 履约单号)?.temuLogistics
+    if (现行物流单 !== 单 || 单.requestRef !== 原请求 || 单.phase !== 期望阶段 || !单.automaticPending) return
+    单.automaticPending = false
+    const 结果 = 执行演示Temu物流动作(订单号, 履约单号, 当前版本(订单号), 动作, undefined, undefined, '系统')
+    if (!结果.成功 && 单.phase === 期望阶段) 单.reason = 结果.信息
+  }, 350)
+}
+
+export function 执行演示Temu物流动作(订单号: string, 履约单号: string, 期望版本: number, 动作: Temu物流动作, serviceId?: string, 原因?: string, 执行方: '系统' | '人工' = '人工', 人工面单?: 人工面单资料): 命令结果 {
+  const 订单 = 共享订单.value.find(项 => 项.systemOrderNo === 订单号)
+  const 履约 = 订单?.fulfillmentOrders.find(项 => 项.fulfillmentOrderNo === 履约单号)
+  const 单 = 履约?.temuLogistics
+  if (!订单 || !履约 || !单 || 当前版本(订单号) !== 期望版本) return { 成功: false, 信息: '订单或关联物流单已变化，请刷新后重试' }
+  const 阻断 = 预检Temu物流动作(订单, 履约, 动作, serviceId)
+  if (阻断) return { 成功: false, 信息: 阻断 }
+  if (动作 === '查询购单' || 动作 === '取面单') 单.automaticPending = false
+  const 时间 = 演示时间()
+  const 本包来源 = Temu请求来源(订单, 履约)
+  let 信息: string
+  let 记录动作: string = 动作
+  if (动作 === '作废') {
+    const 作废原因 = 原因?.trim()
+    if (!作废原因 || 作废原因.length > Temu物流作废原因上限) return { 成功: false, 信息: `请填写作废原因，最多 ${Temu物流作废原因上限} 字` }
+    单.status = '已作废'; 单.phase = '已作废'
+    信息 = `作废原因：${作废原因}。如仍需发货，请返回订单处理退回待审核并重新安排。`
+  } else if (动作 === '申请面单' || 动作 === '重新下单') {
+    const 当前候选 = 读取Temu购单渠道候选(订单, 履约)
+    const 预选 = serviceId || (动作 === '申请面单' ? 履约.route.labelChannelId : undefined)
+    const 选定渠道 = 预选 ? 当前候选.find(项 => 项.serviceId === 预选) : 当前候选[0]
+    if (!选定渠道) return { 成功: false, 信息: '没有可提交的面单渠道' }
+    const 人工上传 = 选定渠道.channelType === '自定义物流'
+    if (人工上传) {
+      const 错误 = 校验人工面单资料(人工面单)
+      if (错误) return { 成功: false, 信息: 错误 }
+    }
+    const 回放 = 动作 === '重新下单' || 选定渠道.channelType === 'API 对接物流' ? '正常购单' : 订单.temuShippingDemo?.result ?? '正常购单'
+    const 原请求号 = 单.requestRef
+    const requestId = 创建包裹收件请求标识(单.no, [订单])
+    if (requestId === 原请求号) return { 成功: false, 信息: '购单请求号与原请求重复，请核对原申请记录' }
+    const 收件请求 = 准备包裹收件请求({ requestId, trigger: 'logistics_order', orders: [订单], route: 履约.route,
+      rules: 共享规则.value, channels: 渠道会话.value, processedAt: 时间 })
+    if (收件请求.blocked) return { 成功: false, 信息: 收件请求.reason }
+    const 收件错误 = 校验推仓请求收件资料(收件请求.address)
+    if (收件错误) return { 成功: false, 信息: 收件错误 }
+    保存包裹收件请求([订单], 收件请求)
+    单.binding = 选定渠道
+    单.requestRef = requestId
+    单.request = { source: 本包来源, channelId: `DEMO-CHANNEL-${履约单号}` }
+    if (人工上传 && 人工面单) {
+      单.packageSn = `MANUAL-${履约单号}`
+      单.trackingNumber = 人工面单.trackingNumber.trim()
+      单.label = { ...人工面单.label }
+      单.phase = '可推仓'; 单.status = '下单成功'
+      记录动作 = '上传面单'
+      信息 = '已登记跟踪号并保存面单，可以提交仓库。'
+    } else {
+      单.replay = 回放
+      const 超时 = 回放 === '购单超时' || 回放 === '超时后确认未生效'
+      单.phase = 超时 ? '待核查' : '待查询'
+      单.status = 超时 ? '下单失败' : '下单中'
+      信息 = 超时 ? '提交超时，结果待核查。请同步原请求的下单结果。' : '购单请求已受理，系统将同步下单结果并获取面单。'
+    }
+    if (原请求号) 信息 = `原请求 ${原请求号} 已确认未生效，本次请求 ${requestId}。${信息}`
+  } else if (动作 === '查询购单' && 单.replay === '超时后确认未生效' && !单.packageSn && !单.trackingNumber && !单.label) {
+    单.status = '下单失败'; 单.phase = '已确认未生效'
+    信息 = '平台确认原下单未生效，未创建包裹或面单。可再次提交物流下单，或在「下单失败」页签作废。'
+  } else if (动作 === '查询购单') {
+    单.packageSn = `PKG-${履约单号}`
+    单.trackingNumber = `${单.binding.channelType === 'API 对接物流' ? 'API' : 'TM'}-${履约单号}`
+    单.status = '下单中'; 单.phase = '待取面单'
+    信息 = '已核对到原包裹和跟踪号，系统将获取对应面单。'
+    if (单.replay !== '正常购单' && 单.replay !== '首次取件失败' && 订单.platformOrderStatus === '2' && 单.request?.source === 本包来源) {
+      单.platformShippedForPackage = 单.packageSn
+      订单.platformOrderStatus = '4'
+      订单.platformUpdatedAt = 时间
+      信息 += '；Temu 已显示已发货，本次仓库执行仍按接单与出库回执推进'
+    }
+  } else {
+    if (执行方 === '系统' && 单.replay === '首次取件失败') {
+      信息 = '原包裹面单暂不可用，可稍后获取面单。'
+      单.reason = 信息; 单.updatedAt = 时间
+      单.events.push({ time: 时间, action: 动作, result: '取件失败', reason: 信息, requestRef: 单.requestRef })
+      记录操作(订单, Temu物流动作名称(动作), `${单.no}：${信息}`, false, '系统')
+      return { 成功: false, 信息, 对象号: 单.no }
+    }
+    单.label = 生成Temu模拟面单(单.packageSn!, 单.trackingNumber!, 单.binding.channelType)
+    单.status = '下单成功'; 单.phase = '可推仓'
+    信息 = '已取得原包的跟踪号和可预览面单，可以提交仓库'
+  }
+  单.reason = 单.status === '下单失败' || 单.status === '已作废' ? 信息 : undefined
+  单.updatedAt = 时间
+  单.events.push({ time: 时间, action: 记录动作, result: 单.phase, reason: 信息, requestRef: 单.requestRef })
+  记录操作(订单, Temu物流动作名称(记录动作), `${单.no}：${信息}`, 单.phase !== '待核查', 执行方 === '系统' ? '系统' : undefined)
+  if ((动作 === '申请面单' || 动作 === '重新下单') && 单.phase === '待查询') 安排Temu自动处理(订单号, 履约单号, 单, '查询购单')
+  if (动作 === '查询购单' && 单.phase === '待取面单') 安排Temu自动处理(订单号, 履约单号, 单, '取面单')
+  return { 成功: 单.phase !== '待核查', 待核查: 单.phase === '待核查', 信息, 对象号: 单.no }
+}
+
 export function 推单阻断原因(订单: 全渠道订单, 履约单号: string): string[] {
   const 履约 = 订单.fulfillmentOrders.find((项) => 项.fulfillmentOrderNo === 履约单号)
   const 执行 = 仓库执行记录.value.find((项) => 项.履约单号 === 履约单号)
@@ -430,7 +746,11 @@ export function 推单阻断原因(订单: 全渠道订单, 履约单号: string
   if (!履约?.isActive || 履约.shippedQuantity > 0) 原因.push('履约路径无效或已有出库事实')
   if (!订单.reviews.some((项) => 项.status === '已通过')) 原因.push('没有有效审核通过记录')
   if (!履约?.route.warehouseAccount || !履约.route.shippingChannel) 原因.push('履约路由不完整')
-  if (履约?.route.labelMode === '仓配分离') 原因.push('仓配分离范围待评审，请查看物流下单')
+  if (履约?.route.labelMode === '仓配分离') {
+    if (履约.temuLogistics?.phase === '已作废') 原因.push('物流单已作废，请退回待审核后重新安排发货')
+    else if (!当前Temu推仓面单(订单, 履约)) 原因.push('请先为本履约取得有效面单和跟踪号')
+    if (订单.platformOrderStatus !== '2' && !Temu本包平台已发货(订单, 履约)) 原因.push('当前 Temu 平台状态与原购单未核实，须先核查原包裹')
+  }
   if (执行?.待核查 || 执行?.状态 === '下单中') 原因.push('已有外部请求，必须先核查原请求')
   else if (执行 && 执行.状态 !== '下单失败') 原因.push('仓库已有明确执行结果，不允许重复建单')
   else if (执行?.状态 === '下单失败') 原因.push('仓库已明确拒绝；先到三方仓出库单修复原因并执行受控重试')
@@ -518,9 +838,10 @@ export function 执行演示推单(订单号: string, 履约单号: string, 期�
   const 履约 = 订单.fulfillmentOrders.find(项 => 项.fulfillmentOrderNo === 履约单号)!
   const 投保 = 履约.insuranceDecision ?? 保存包裹投保(履约, 来源, 提交时间)
   if (投保.required === null) return { 成功: false, 信息: 投保.reason }
-  仓库执行记录.value.push({ 履约单号, insuranceRequired: 投保.required, 订单号: 来源.map(项 => 项.systemOrderNo), 出库单号, 状态: '下单中', 待核查: true, 原因: '演示请求已受理，等待读取仓库结果；提交受理不代表建仓成功。', 更新时间: 提交时间, 出库快照, 收件请求历史: [JSON.parse(JSON.stringify(收件请求))], 出库事实: { planned: 出库快照.quantitySummary.plannedQuantity, shipped: 0, tracking: null, shippedAt: null } })
+  const temuLabel = 当前Temu推仓面单(订单, 履约)
+  仓库执行记录.value.push({ 履约单号, insuranceRequired: 投保.required, 订单号: 来源.map(项 => 项.systemOrderNo), 出库单号, 状态: '下单中', 待核查: true, 原因: '演示请求已受理，等待读取仓库结果；提交受理不代表建仓成功。', 更新时间: 提交时间, 出库快照, 收件请求历史: [JSON.parse(JSON.stringify(收件请求))], 出库事实: { planned: 出库快照.quantitySummary.plannedQuantity, shipped: 0, tracking: null, shippedAt: null }, ...(temuLabel ? { temuLabel } : {}) })
   保存包裹收件请求(来源, 收件请求)
-  for (const 单 of 来源) 记录操作(单, '提交仓库', `创建 ${出库单号}；全部来源：${来源.map(项 => 项.systemOrderNo).join('、')}；状态为下单中，订单保持待推单。演示不调用外部接口。`, true, 操作人)
+  for (const 单 of 来源) 记录操作(单, '提交仓库', `创建 ${出库单号}；全部来源：${来源.map(项 => 项.systemOrderNo).join('、')}；${temuLabel ? `携带原面单 ${temuLabel.logisticsOrderNo}；` : ''}状态为下单中，订单保持待推单。演示不调用外部接口。`, true, 操作人)
   return { 成功: true, 信息: '推单已受理，订单保持待推单；请同步仓库状态查看结果。', 对象号: 出库单号, 待核查: true }
 }
 

@@ -6,6 +6,8 @@ import { ElSelect, ElOption, ElSwitch, ElRadioGroup, ElPopover } from 'element-p
 import RuleForm from './规则编辑表单.vue'
 import { 创建规则样例, type 订单规则 } from './规则逻辑'
 import { 渠道会话 } from '../仓配管理/仓配会话'
+import { Temu仓配分离试点 } from '../仓配管理/Temu仓配分离配置'
+import { 更新渠道面单设置, 复制渠道 } from '../仓配管理/物流渠道配置'
 import { 全渠道订单模拟数据 } from '../全渠道订单/模拟数据'
 import { 原型标注指令 } from '@/原型标注/原型标注指令'
 import { 标注状态 } from '@/原型标注/标注状态'
@@ -23,6 +25,75 @@ function 保存项() { const events = page!.emitted('save'); return events?.[eve
 afterEach(() => { page?.unmount(); page = undefined; 标注状态.退出(); document.body.innerHTML = '' })
 
 describe('分仓执行动作表单', () => {
+  it('从同仓物流下拉切换仓配模式时，在所选渠道下提示仓库供单或显示面单渠道', async () => {
+    const index = 渠道会话.value.findIndex(项 => 项.id === Temu仓配分离试点.channelId)
+    const 分离渠道 = 渠道会话.value[index]!
+    const 原渠道 = 复制渠道(分离渠道)
+    const 经济配送 = { ...复制渠道(分离渠道), id: 'test-economy-channel', code: 'TEST_ECONOMY', name: '经济配送' }
+    const { siteCode, serviceId } = Temu仓配分离试点
+    更新渠道面单设置(分离渠道, true, [{ siteCode, serviceId }], [])
+    更新渠道面单设置(经济配送, false, [], [])
+    渠道会话.value.push(经济配送)
+    const rule = 创建规则样例()[1]!
+    rule.routeAction = { providerId: 经济配送.providerId, accountId: 经济配送.accountId, warehouseId: 经济配送.warehouseId, channelId: 经济配送.id }
+    try {
+      const { page, draft } = await 打开(rule)
+      const 物流渠道 = page.findAllComponents(ElSelect).find(项 => 项.find('input[aria-label="物流渠道"]').exists())!
+      const 选项 = (id: string) => 物流渠道.findAllComponents(ElOption).find(项 => 项.props('value') === id)!
+      const 面单字段 = () => page.find('input[aria-label="面单渠道"]')
+      await 物流渠道.get('.el-select__wrapper').trigger('click')
+      expect(选项(经济配送.id).props('label')).toBe('仓配一体 · 经济配送（TEST_ECONOMY）')
+      expect(选项(分离渠道.id).props('label')).toContain('仓配分离 · Temu 面单自提')
+      expect(page.get('.仓库供单提示').text()).toContain('当前渠道由仓库提供面单')
+      expect(面单字段().exists()).toBe(false)
+      await 选项(分离渠道.id).trigger('click')
+      await flushPromises()
+      expect(draft.routeAction?.channelId).toBe(分离渠道.id)
+      expect(面单字段().exists()).toBe(true)
+      expect(page.find('.仓库供单提示').exists()).toBe(false)
+      await 物流渠道.get('.el-select__wrapper').trigger('click')
+      await 选项(经济配送.id).trigger('click')
+      await flushPromises()
+      expect(draft.routeAction?.channelId).toBe(经济配送.id)
+      expect(面单字段().exists()).toBe(false)
+      expect(page.get('.仓库供单提示').text()).toContain('选择仓配分离渠道后可设置面单渠道')
+    } finally {
+      渠道会话.value.splice(index, 1, 原渠道)
+      渠道会话.value.splice(渠道会话.value.findIndex(项 => 项.id === 经济配送.id), 1)
+    }
+  })
+
+  it('独立保存基础与库龄候选的面单渠道，改回下单时选择并保留比价限制', async () => {
+    const index = 渠道会话.value.findIndex(项 => 项.id === Temu仓配分离试点.channelId)
+    const 仓渠道 = 渠道会话.value[index]!
+    const 原渠道 = 复制渠道(仓渠道)
+    const { siteCode, serviceId } = Temu仓配分离试点
+    const rule = 创建规则样例()[1]!
+    rule.routeAction = { providerId: 仓渠道.providerId, accountId: 仓渠道.accountId, warehouseId: 仓渠道.warehouseId, channelId: 仓渠道.id }
+    更新渠道面单设置(仓渠道, true, [{ siteCode, serviceId }], [])
+    try {
+      const { page, draft } = await 打开(rule)
+      const 模式 = page.findAllComponents(ElRadioGroup).find(项 => 项.attributes('aria-label') === '分仓模式')!
+      const 面单选择 = () => page.findAllComponents(ElSelect).find(项 => 项.find('input[aria-label="面单渠道"]').exists())!
+      expect(面单选择().props('modelValue')).toBe('')
+      expect(面单选择().findAllComponents(ElOption).map(项 => 项.props('value'))).toEqual(['', serviceId])
+      面单选择().vm.$emit('update:modelValue', serviceId)
+      await 保存()
+      expect(保存项()?.routeAction?.labelChannelId).toBe(serviceId)
+      模式.vm.$emit('update:modelValue', 'age'); await flushPromises()
+      expect(面单选择().props('modelValue')).toBe(serviceId)
+      面单选择().vm.$emit('update:modelValue', '')
+      await 保存()
+      expect(保存项()?.warehouseAction?.ageRoutes?.[0]?.labelChannelId).toBeUndefined()
+      expect(draft.routeAction?.labelChannelId).toBe(serviceId)
+      模式.vm.$emit('update:modelValue', 'price'); await flushPromises()
+      expect(面单选择()).toBeUndefined()
+      expect(draft.warehouseAction?.priceRoutes?.[0]?.channelId).toBe('')
+    } finally {
+      渠道会话.value.splice(index, 1, 原渠道)
+    }
+  })
+
   it('库龄模式可检测库存，阈值校验、保存回填及切换模式共用设置', async () => {
     const { page, draft } = await 打开()
     const group = page.findAllComponents(ElRadioGroup).find(项 => 项.attributes('aria-label') === '分仓模式')!

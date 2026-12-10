@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { 全渠道订单, 履约单摘要 } from '../全渠道订单/类型'
+import { 渠道会话 } from '../仓配管理/渠道状态'
+import { 更新渠道面单设置 } from '../仓配管理/物流渠道配置'
+import { Temu仓配分离试点 } from '../仓配管理/Temu仓配分离配置'
 import { 共享订单, 仓库执行记录, 当前版本, 演示路由, 订单版本, type 仓库执行 } from './演示会话'
 import { 共享订单备注, 获取订单备注, 订单备注字数上限 } from './订单备注模型'
 import { 修改仓库物流阻断原因, 不发货阻断原因, 执行演示修改仓库物流, 执行演示不发货, 执行批量备注 } from './批量操作模型'
@@ -8,12 +11,14 @@ const 初始订单 = JSON.stringify(共享订单.value)
 const 初始执行 = JSON.stringify(仓库执行记录.value)
 const 初始备注 = JSON.stringify(共享订单备注.value)
 const 初始版本 = JSON.stringify(订单版本.value)
+const 初始渠道 = JSON.stringify(渠道会话.value)
 
 function 恢复会话() {
   共享订单.value = JSON.parse(初始订单)
   仓库执行记录.value = JSON.parse(初始执行)
   共享订单备注.value = JSON.parse(初始备注)
   订单版本.value = JSON.parse(初始版本)
+  渠道会话.value = JSON.parse(初始渠道)
 }
 beforeEach(恢复会话)
 afterEach(恢复会话)
@@ -30,6 +35,28 @@ function 添加执行(订单: 全渠道订单, 履约: 履约单摘要, 覆盖: 
 }
 
 describe('批量仓库物流的逐订单命令', () => {
+  it('仓配分离可在原仓原渠道上更新预选面单，改为仓配一体时清空，并记录审计', () => {
+    const 订单 = 共享订单.value.find(单 => 单.systemOrderNo === 'OMS-DEMO-TEMU-LABEL-01')!
+    const { channelId, channelCode, siteCode, serviceId } = Temu仓配分离试点
+    const 渠道 = 渠道会话.value.find(项 => 项.id === channelId)!
+    更新渠道面单设置(渠道, true, [{ siteCode, serviceId }], ['DEMO-LABEL-API-US'])
+    订单.defaultRoute!.labelMode = '仓配分离'
+    const 改仓 = (code: string, 面单渠道 = '') => 执行演示修改仓库物流(订单.systemOrderNo, 当前版本(订单.systemOrderNo), code, '调整面单选择', 面单渠道)
+
+    expect(改仓(channelCode, 'OTHER-SITE-CHANNEL').成功).toBe(false)
+    expect(订单.defaultRoute?.labelChannelId).toBeUndefined()
+    expect(改仓(channelCode, serviceId)).toMatchObject({ 成功: true })
+    expect(订单.defaultRoute).toMatchObject({ shippingChannelCode: channelCode, labelMode: '仓配分离', labelChannelId: serviceId })
+    expect(末项(订单.operationLogs).content).toContain('面单渠道：下单时选择 →')
+    expect(改仓(channelCode, serviceId)).toMatchObject({ 成功: false, 信息: '仓库物流未变化，无需重复修改' })
+    expect(改仓(channelCode, 'DEMO-LABEL-API-US').成功).toBe(true)
+    expect(改仓(演示路由[0]!.shippingChannelCode, serviceId).成功).toBe(false)
+    expect(改仓(演示路由[0]!.shippingChannelCode).成功).toBe(true)
+    expect(订单.defaultRoute).toEqual(演示路由[0])
+    expect(订单.processingStatus).toBe('待审核')
+    expect(订单.fulfillmentOrders).toHaveLength(0)
+  })
+
   it('更新默认路由为独立渠道快照，保留待审核、历史履约和平台事实，并记录版本与原因', () => {
     const 订单 = 待审订单()
     const 原路由 = 订单.defaultRoute!

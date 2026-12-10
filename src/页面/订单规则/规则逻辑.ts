@@ -1,8 +1,9 @@
-import type { 全渠道订单 } from '../全渠道订单/类型'
+import type { 全渠道订单, 订单路由 } from '../全渠道订单/类型'
 import type { 渠道配置 } from '../仓配管理/物流渠道配置'
+import type { 面单渠道 } from '../仓配管理/面单渠道目录'
 import { 订单备注字数上限 } from '../订单处理/订单备注模型'
 import { 标发基础动作, 校验标发动作, 读取标发时机, type 标发时机配置 } from './标发动作'
-import { 创建规则渠道样例, 读取分仓路由, 校验分仓路由, 校验分仓策略, 检查分仓剩余库存, type 分仓路由动作, type 分仓策略配置 } from './规则路由'
+import { 创建规则渠道样例, 读取分仓路由, 校验分仓路由, 校验分仓策略, 检查分仓剩余库存, 构建分仓订单路由, type 分仓渠道候选, type 分仓路由动作, type 分仓策略配置 } from './规则路由'
 import { 计算库龄分仓, type 候选库龄资料 } from './库龄分仓'
 import { 计算比价分仓, type 运费试算报价 } from './比价分仓'
 import type { 比价汇率快照 } from './比价汇率'
@@ -282,7 +283,9 @@ function 评估收件信息候选(规则: 订单规则, 全部: 订单规则[], 
   const 判定 = 计算规则命中(规则, 订单, 渠道, 上下文)
   return { ...判定, configError: 判定.pending ? `条件资料待核实：${判定.unknownFields.join('、')}` : '', configBlocks: 判定.pending }
 }
-export function 试算规则(规则: 订单规则[], 订单: 全渠道订单, 类型: 规则类型, 渠道: readonly 渠道配置[] = 创建规则渠道样例(), 库龄资料: readonly 候选库龄资料[] = [], 运费报价: readonly 运费试算报价[] = [], 汇率快照?: 比价汇率快照, 收件上下文?: 收件信息匹配上下文) {
+export type 分仓面单解析 = (订单: 全渠道订单, 路由: 订单路由) => readonly 面单渠道[] | string
+
+export function 试算规则(规则: 订单规则[], 订单: 全渠道订单, 类型: 规则类型, 渠道: readonly 渠道配置[] = 创建规则渠道样例(), 库龄资料: readonly 候选库龄资料[] = [], 运费报价: readonly 运费试算报价[] = [], 汇率快照?: 比价汇率快照, 收件上下文?: 收件信息匹配上下文, 解析分仓面单?: 分仓面单解析) {
   const 候选 = 按规则优先级排序((JSON.parse(JSON.stringify(规则)) as 订单规则[]).filter(项 => 项.type === 类型))
   const 轨迹 = 候选.map(项 => ({
     rule: 项,
@@ -307,7 +310,7 @@ export function 试算规则(规则: 订单规则[], 订单: 全渠道订单, �
   // 未通过 PAID 准入的订单没有处理状态；准入后的非 PAID 更新应先由平台适配链路转为异常。
   if (订单.processingStatus === '不发货' || 订单.processingStatus === '异常' || 订单.cancelledAt || 订单.blockReason) 门禁.push('订单存在终止或异常门禁')
   if (类型 === '订单标发规则' && 是手工订单(订单)) 门禁.push('手工订单无需标发，不生成或调度平台标发')
-  else if (订单.platformCode !== 'eBay') 门禁.push('该平台接入与动作门禁尚未验证')
+  else if (类型 !== '分仓规则' && 订单.platformCode !== 'eBay') 门禁.push('该平台接入与动作门禁尚未验证')
   if (类型 === '审单规则' || 类型 === '分仓规则') {
     if (订单.processingStatus !== '待审核') 门禁.push('审单与首次路由分配只在待审核阶段执行')
   }
@@ -325,13 +328,26 @@ export function 试算规则(规则: 订单规则[], 订单: 全渠道订单, �
   }
   const 库龄比较 = 首个命中?.type === '分仓规则' && 首个命中.warehouseAction?.mode === 'age' ? 计算库龄分仓(首个命中, 订单, 渠道, 库龄资料) : undefined
   const 比价比较 = 首个命中?.type === '分仓规则' && 首个命中.warehouseAction?.mode === 'price' ? 计算比价分仓(首个命中, 订单, 渠道, 运费报价, 库龄资料, 汇率快照) : undefined
-  const 路由 = 库龄比较 ? 库龄比较.route : 比价比较 ? 比价比较.route : 首个命中?.type === '分仓规则' ? 读取分仓路由(首个命中, 渠道) : undefined
+  let 路由: 分仓渠道候选 | undefined = 库龄比较 ? 库龄比较.route : 比价比较 ? 比价比较.route : 首个命中?.type === '分仓规则' ? 读取分仓路由(首个命中, 渠道) : undefined
   if (库龄比较) 门禁.push(...库龄比较.gates)
   if (比价比较) 门禁.push(...比价比较.gates)
   if (首个命中?.type === '分仓规则') {
     const 路由错误 = 校验分仓路由(首个命中, 渠道)
     if (路由错误) 门禁.push(`分仓路由：${路由错误}`)
     if (!库龄比较 && !比价比较 && 检查分仓剩余库存(首个命中) === 'unknown') 门禁.push('未取得分仓后剩余可用库存，无法判断是否跳过该仓库')
+  }
+  if (类型 === '分仓规则') {
+    if (路由?.labelMode === '仓配分离') {
+      const 指定面单渠道 = 路由.labelChannelId
+      const 面单渠道 = 解析分仓面单?.(订单, 构建分仓订单路由(路由)) ?? '当前作业不支持仓配分离，请核对发货方案'
+      if (typeof 面单渠道 === 'string' || !面单渠道.length) {
+        门禁.push(`分仓路由：${typeof 面单渠道 === 'string' ? 面单渠道 : '没有可用的面单渠道'}`)
+        路由 = undefined
+      } else if (指定面单渠道 && !面单渠道.some(项 => 项.id === 指定面单渠道)) {
+        门禁.push('分仓路由：指定面单渠道不适用于当前订单，请核对后重新选择')
+        路由 = undefined
+      }
+    } else if (路由 && 订单.platformCode !== 'eBay') 门禁.push('该平台接入与动作门禁尚未验证')
   }
   return { trace: 轨迹, hit: 首个命中, blockedRule: 配置阻断, route: 路由, aging: 库龄比较, pricing: 比价比较, gates: 门禁, unknownFields: [...new Set(轨迹.flatMap(项 => 项.unknownFields))] }
 }

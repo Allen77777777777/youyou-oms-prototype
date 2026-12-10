@@ -45,6 +45,7 @@ import {
   获取SKU状态说明,
   获取同步状态说明,
   获取平台状态说明,
+  获取平台状态筛选值,
   获取平台简称,
   获取订单商品数量,
   获取路由摘要,
@@ -97,15 +98,19 @@ const 平台选项 = computed(() => [...new Set(订单列表.value.map((订单) 
 const 店铺选项 = computed(() => [...new Map(订单列表.value
   .filter((订单) => 订单.storeId && 命中多选(筛选条件.platform, 订单.platformCode))
   .map((订单) => [订单.storeId, { value: 订单.storeId, label: 订单.storeName }])).values()])
-const 平台状态选项 = computed(() => [
-  ...[...new Set(订单列表.value
-    .filter((订单) => 订单.platformCode === 'eBay' && 命中多选(筛选条件.platform, 'eBay'))
-    .map((订单) => 订单.platformOrderStatus)
-    .filter((状态): 状态 is string => Boolean(状态)))]
-    .map((状态) => ({ label: 状态, value: 状态 })),
-  ...(!筛选条件.platform.length || 筛选条件.platform.some(值 => 值 !== 'eBay') ? [{ label: '状态映射待接入', value: '__NOT_INTEGRATED__' }] : []),
-])
-const 国家选项 = computed(() => [...new Set(订单列表.value.map((订单) => 订单.address.countryCode))].map(值 => ({ value: 值, label: 值 })))
+const 平台状态选项 = computed(() => {
+  const 选项 = new Map<string, { value: string; label: string }>()
+  for (const 订单 of 订单列表.value) {
+    if (!命中多选(筛选条件.platform, 订单.platformCode)) continue
+    const 值 = 获取平台状态筛选值(订单)
+    if (!值 || 选项.has(值)) continue
+    const label = 值 === '__NOT_INTEGRATED__' ? '状态映射待接入'
+      : 订单.prototypeSource === 'temuSandbox' ? `Temu ${获取平台状态说明(订单).text}（${订单.platformOrderStatus}）` : 值
+    选项.set(值, { label, value: 值 })
+  }
+  return [...选项.values()]
+})
+const 国家选项 = computed(() => [...new Set(订单列表.value.map((订单) => 订单.address.countryCode).filter(Boolean))].map(值 => ({ value: 值, label: 值 })))
 const OMS状态选项 = [{ value: '__EMPTY__', label: '未进入处理 / 不适用' }, ...['待审核', '待推单', '待发货', '已发货', '异常', '不发货'].map(值 => ({ value: 值, label: 值 }))]
 const 同步状态选项 = (['已同步', '同步中', '同步失败', '待同步'] as const).map(值 => ({ value: 值, label: 获取同步状态说明(值).text }))
 const SKU状态选项 = (['成功', '待解析', '缺失', '冲突', '失效', '查询失败'] as const).map(值 => ({ value: 值, label: 获取SKU状态说明(值).text }))
@@ -271,7 +276,7 @@ const 空态标注 = 标注(
 Object.assign(视图标注, { 分类: '页面', 前置条件: ['已加载授权范围内的标准订单。'], 触发方式: ['点击全部、自配送或平台履约。'], 系统动作: ['立即应用履约模式，回到第一页并清除旧勾选。'], 成功结果: ['列表只包含对应履约责任的标准订单。'], 异常处理: ['没有结果时显示空态；不把处理状态为空的订单隐藏。'], 验收要点: ['平台履约显示不适用；等待准入自配送保留在自配送视图。'] })
 Object.assign(批量标注, { 分类: '交互', 前置条件: ['选择范围只来自当前已生效查询。'], 触发方式: ['勾选当前页，或明确点击选择当前筛选全部。'], 系统动作: ['普通翻页清除当前页勾选；显式全匹配范围保留。', '修改已生效查询时清空全部选择。'], 成功结果: ['数量与当前页/当前筛选全部的范围文案一致。'], 异常处理: ['具体动作目录尚未确认，不开放任何业务提交。'], 验收要点: ['跨页选择不能由表头勾选隐式形成；改变筛选后不得保留旧范围。'] })
 Object.assign(表格标注, { 分类: '页面', 触发方式: ['查询完成或打开全渠道订单。'], 系统动作: ['一行对应一张标准订单，商品及多路由以摘要展示。'], 成功结果: ['同一系统订单不会因拆仓显示多行；表格内部可水平滚动。'], 异常处理: ['缺失字段显示占位，不用零值伪装未知金额或数量。'], 验收要点: ['1280/1440/1920 宽及打开标注侧栏后没有页面级横溢。'] })
-Object.assign(状态标注, { 分类: '字段', 触发方式: ['读取标准订单状态投影。'], 系统动作: ['平台状态与 OMS 状态独立渲染，不拼接付款、取消等专业字段。'], 成功结果: ['eBay 原值可见；未接入平台明确标识映射待接入。'], 异常处理: ['未知原值保留并提示核查，不套用其他平台字典。'], 验收要点: ['更新平台投影不能直接覆盖 OMS 六态；标发失败不回退已发货。'] })
+Object.assign(状态标注, { 分类: '字段', 触发方式: ['读取标准订单状态投影。'], 系统动作: ['Temu 平台状态取父单 parentOrderStatus，OMS 状态按卖家子单和准入规则生成。', '平台状态不拼接付款与取消等专业字段。'], 成功结果: ['Temu 沙盒状态按平台原码显示中文，可按原码筛选。eBay 保留原值。'], 异常处理: ['未知原值保留并提示核查。'], 验收要点: ['全渠道保留混合履约父单的全部子单，只有卖家子单参与订单处理。'], prd引用: [...(状态标注.prd引用 ?? []), 'PRD/Temu 半托管订单对接 PRD（跨境店与本土店）.md#temu-order-page-field-mapping'] })
 Object.assign(空处理状态标注, { 分类: '字段', 触发方式: ['订单 processingStatus 为空。'], 系统动作: ['先区分平台履约不适用与自配送未进入处理；仅有证据才补充准入原因。'], 成功结果: ['空值仍可查单、看详情。'], 异常处理: ['没有可靠原因时显示待核查，不默认解释未付款。'], 验收要点: ['处理状态空值不会创建待审核或不发货状态。'] })
 Object.assign(路由标注, { 分类: '字段', 触发方式: ['读取订单头与当前有效履约单。'], 系统动作: ['有有效履约单时聚合实际路由；否则读取首次/默认路由。'], 成功结果: ['跨仓时展示多仓多渠道；首次默认路由仍可追溯。'], 异常处理: ['无路由显示尚未形成路由；历史已终止履约不进入当前聚合。'], 验收要点: ['待审核有路由不等于审核通过；聚合不把多值写回单值字段。'] })
 Object.assign(详情入口标注, { 分类: '交互', 触发方式: ['点击系统订单号、查看详情或双击行。'], 系统动作: ['按稳定系统订单号打开应用内详情路由；相同订单复用页签。'], 成功结果: ['读取与订单处理相同的会话订单事实。'], 异常处理: ['来源订单不存在时显示未找到，并可返回列表。'], 验收要点: ['详情不使用抽屉承载；处理页面修改状态后详情同步。'] })
@@ -585,7 +590,7 @@ function 获取行OMS状态(原始订单: unknown) {
           </template>
           <template #default="{ row }">
             <div class="状态单元格">
-              <div>
+              <div :title="获取行平台状态(row).helper">
                 <span>平台</span>
                 <b class="状态徽标" :class="'tone-' + 获取行平台状态(row).tone">{{ 获取行平台状态(row).text }}</b>
                 <ElTooltip v-if="获取行平台状态(row).sourcePending" :content="获取行平台状态(row).helper || '状态原值待核查'">
@@ -619,7 +624,7 @@ function 获取行OMS状态(原始订单: unknown) {
           <template #default="{ row }">
             <div class="路由单元格">
               <div>
-                <b class="状态徽标" :class="row.fulfillmentMode === '平台履约' ? 'tone-neutral' : 'tone-info'">{{ row.fulfillmentMode }}</b>
+                <b class="状态徽标" :class="!row.fulfillmentMode || row.fulfillmentMode === '平台履约' ? 'tone-neutral' : 'tone-info'">{{ row.fulfillmentMode || '待核实' }}</b>
                 <span v-if="获取行路由摘要(row).aggregated" class="聚合提示">{{ 获取行路由摘要(row).count }} 条当前路由</span>
               </div>
               <strong>{{ row.fulfillmentMode === '平台履约' ? 'OMS 路由不适用' : 获取行路由摘要(row).warehouses }}</strong>

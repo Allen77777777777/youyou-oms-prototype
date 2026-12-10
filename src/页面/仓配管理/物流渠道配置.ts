@@ -1,4 +1,7 @@
 import { 仓储服务商, type 物流渠道 } from './仓配模型'
+import { platformServiceRows } from './平台物流服务目录'
+import { Temu仓配分离试点, type Temu服务绑定 } from './Temu仓配分离配置'
+import { 系统面单渠道目录, 面单渠道选项名称, type 面单渠道 } from './面单渠道目录'
 
 export const 标发平台 = ['eBay', 'Temu', '美客多', 'Coupang', 'OZON', 'TikTok Shop', '乐天'] as const
 export interface 渠道标发设置 { platform: typeof 标发平台[number]; carrierCode: string; trackingNumberSource: 'tracking_number'; trackingUrl: string }
@@ -8,6 +11,9 @@ export interface 渠道配置 extends 物流渠道 {
   shipmentMappings: 渠道标发设置[]
   minWeight: number | null; maxWeight: number | null; maxLength: number | null; maxWidth: number | null; maxHeight: number | null
   syncedAt: string
+  temuSeparationEnabled?: boolean
+  temuServiceBindings?: Temu服务绑定[]
+  externalLabelChannelIds?: string[]
 }
 export interface 渠道操作记录 { channelId: string; code: string; action: string; time: string; operator: string; detail: string; before: string; after: string }
 export interface 渠道处理结果 { id: string; name: string; code: string; result: '成功' | '失败' | '跳过'; detail: string }
@@ -76,6 +82,64 @@ export function 创建标发联动渠道样例(): 渠道配置[] {
   }))
 }
 
+export function 创建Temu仓配分离渠道样例(): 渠道配置 {
+  const trial = Temu仓配分离试点
+  const base = 创建渠道配置样例().find(row => row.warehouseId === trial.warehouseId && row.accountId === trial.accountId)!
+  return {
+    ...base,
+    id: trial.channelId,
+    code: trial.channelCode,
+    name: trial.channelName,
+    sourceId: 'DEMO-4PX-EXTERNAL-LABEL',
+    sourceName: trial.channelName,
+    labelMode: '仓库回传',
+    temuSeparationEnabled: false,
+    temuServiceBindings: [],
+    remark: '用于评审 Temu 平台面单交由 4PX 仓贴标的渠道。',
+  }
+}
+
+export function 更新渠道面单设置(row: 渠道配置, enabled: boolean, bindings: readonly Temu服务绑定[], externalIds: readonly string[] = row.externalLabelChannelIds ?? []) {
+  row.labelMode = enabled ? '仓配分离' : '仓库回传'
+  row.temuSeparationEnabled = enabled
+  row.temuServiceBindings = bindings.map(({ siteCode, serviceId }) => ({ siteCode, serviceId }))
+  row.externalLabelChannelIds = [...externalIds]
+}
+
+export function 读取仓渠道关联面单渠道(row: 渠道配置): 面单渠道[] {
+  if (!row.enabled || !row.temuSeparationEnabled || row.labelMode !== '仓配分离') return []
+  return 系统面单渠道目录().filter(渠道 => 渠道.type === '平台物流'
+    ? (row.temuServiceBindings ?? []).some(关联 => 关联.serviceId === 渠道.id && 关联.siteCode === 渠道.siteCode)
+    : (row.externalLabelChannelIds ?? []).includes(渠道.id))
+}
+
+export function 查找Temu服务绑定(row: 渠道配置, siteCode: string): Temu服务绑定[] {
+  if (!row.enabled || !row.temuSeparationEnabled || row.labelMode !== '仓配分离') return []
+  const validIds = new Set(platformServiceRows.value.filter(service => service.siteCode === siteCode).map(service => service.id))
+  const matches = (row.temuServiceBindings ?? []).filter(binding => binding.siteCode === siteCode && validIds.has(binding.serviceId))
+  return new Set(matches.map(item => item.serviceId)).size === matches.length ? matches : []
+}
+
+function 校验面单渠道关联(row: 渠道配置): string {
+  const bindings = row.temuServiceBindings ?? []
+  const otherIds = row.externalLabelChannelIds ?? []
+  const enabled = Boolean(row.temuSeparationEnabled)
+  if (enabled && !bindings.length && !otherIds.length) return '开启仓配分离前，请至少选择一个面单渠道'
+  const serviceIds = new Set<string>()
+  for (const binding of bindings) {
+    if (!binding.siteCode || !binding.serviceId) return '请选择已有的面单渠道'
+    if (serviceIds.has(binding.serviceId)) return '同一面单渠道只能选择一次'
+    serviceIds.add(binding.serviceId)
+    if (enabled && !platformServiceRows.value.some(service => service.id === binding.serviceId && service.siteCode === binding.siteCode)) return '所选面单渠道已不可用，请重新选择'
+  }
+  for (const id of otherIds) {
+    if (serviceIds.has(id)) return '同一面单渠道只能选择一次'
+    serviceIds.add(id)
+    if (enabled && !系统面单渠道目录().some(渠道 => 渠道.id === id && 渠道.type !== '平台物流')) return '所选面单渠道已不可用，请重新选择'
+  }
+  return ''
+}
+
 export function 校验渠道配置(row: 渠道配置): string {
   if (!row.name.trim()) return '请填写渠道名称'
   if (row.name.trim().length > 60) return '渠道名称最多 60 个字符'
@@ -84,13 +148,30 @@ export function 校验渠道配置(row: 渠道配置): string {
     if (value !== null && (!Number.isFinite(value) || value < 0)) return `${label}必须为非负有效数字`
   }
   if (row.minWeight !== null && row.maxWeight !== null && row.minWeight > row.maxWeight) return '最小重量不能大于最大重量'
-  if (row.labelMode !== '仓库回传') return '本期仅开放仓配一体，由仓库提供面单'
+  if (row.labelMode !== (row.temuSeparationEnabled ? '仓配分离' : '仓库回传')) return '面单模式与仓配分离开关不一致'
+  const error = 校验面单渠道关联(row)
+  if (error) return error
   return 校验渠道标发设置(row.shipmentMappings)
+}
+
+function 面单模式文本(row: 渠道配置) {
+  return row.labelMode === '仓配分离' ? '仓配分离 / OMS 办理面单' : '仓配一体 / 仓库提供'
+}
+
+function 服务绑定文本(row: 渠道配置) {
+  const channels = 系统面单渠道目录()
+  return [...(row.temuServiceBindings ?? []).map(binding => binding.serviceId), ...(row.externalLabelChannelIds ?? [])].map(id => {
+    const channel = channels.find(item => item.id === id)
+    const platformService = platformServiceRows.value.find(item => item.id === id)
+    if (platformService) return `Temu / ${platformService.siteCode} / ${platformService.shippingCompanyName} ${platformService.shipLogisticsType}（${id}）`
+    return channel ? `${面单渠道选项名称(channel)}（${id}）` : `已不可用（${id}）`
+  })
 }
 
 export function 渠道变更摘要(row: 渠道配置): string {
   const 标发设置 = Object.fromEntries(标发平台.map(platform => [`${platform} 标发设置`, 标发设置文本(row.shipmentMappings.find(mapping => mapping.platform === platform))]))
-  return JSON.stringify({ 名称: row.name, 备注: row.remark, 状态: row.enabled ? '启用' : '停用', 目的国家: row.countries, 重量kg: [row.minWeight, row.maxWeight], 尺寸cm: [row.maxLength, row.maxWidth, row.maxHeight], 来源名称: row.sourceName, ...标发设置 })
+  const 面单设置 = { 仓配分离: row.temuSeparationEnabled ? '已开启' : '已关闭', 关联面单渠道: 服务绑定文本(row) }
+  return JSON.stringify({ 名称: row.name, 备注: row.remark, 状态: row.enabled ? '启用' : '停用', 面单模式: 面单模式文本(row), ...面单设置, 目的国家: row.countries, 重量kg: [row.minWeight, row.maxWeight], 尺寸cm: [row.maxLength, row.maxWidth, row.maxHeight], 来源名称: row.sourceName, ...标发设置 })
 }
 export function 追加渠道日志(logs: 渠道操作记录[], row: 渠道配置, action: string, before: string, time: string, detail: string) {
   logs.unshift({ channelId: row.id, code: row.code, action, time, operator: '演示操作员', detail, before, after: 渠道变更摘要(row) })
@@ -133,6 +214,10 @@ export function 同步渠道清单(rows: 渠道配置[], incoming: 渠道配置[
     const added = 复制渠道(source)
     added.providerCode = providerCode
     added.shipmentMappings = 创建空白标发设置()
+    added.labelMode = '仓库回传'
+    delete added.temuSeparationEnabled
+    delete added.temuServiceBindings
+    delete added.externalLabelChannelIds
     added.enabled = false; added.countries = []; added.minWeight = null; added.maxWeight = null; added.maxLength = null; added.maxWidth = null; added.maxHeight = null
     added.updatedAt = time; added.syncedAt = time; rows.push(added)
     追加渠道日志(logs, added, '同步新增', '无记录', time, '来源清单新增渠道，默认停用；目的国家及重量、尺寸限制待核验，平台标发设置为空。')
@@ -141,6 +226,6 @@ export function 同步渠道清单(rows: 渠道配置[], incoming: 渠道配置[
 }
 export function 渠道CSV(rows: 渠道配置[]) {
   const cell = (value: unknown) => `"${String(value ?? '').replace(/^[=+@-]/, "'$&").replace(/"/g, '""')}"`
-  const headers = ['数据性质', '渠道名称', '渠道代码', '服务商', '账号', '账号ID', '仓库', '仓库ID', '目的国家', '最小重量kg', '最大重量kg', '最长边cm', '次长边cm', '最短边cm', '面单模式', '状态', ...标发平台.map(platform => `${platform}标发设置（待核验）`), '备注', '更新时间（UTC+8）']
-  return '\uFEFF' + [headers, ...rows.map(r => ['本地虚构评审数据', r.name, r.code, r.provider, r.account, r.accountId, r.warehouse, r.warehouseId, r.countries.join(' / ') || '未配置', r.minWeight ?? '未配置', r.maxWeight ?? '未配置', r.maxLength ?? '未配置', r.maxWidth ?? '未配置', r.maxHeight ?? '未配置', '仓配一体 / 仓库提供', r.enabled ? '启用' : '停用', ...标发平台.map(platform => 标发设置文本(r.shipmentMappings.find(mapping => mapping.platform === platform))), r.remark, r.updatedAt])].map(line => line.map(cell).join(',')).join('\r\n')
+  const headers = ['数据性质', '渠道名称', '渠道代码', '服务商', '账号', '账号ID', '仓库', '仓库ID', '目的国家', '最小重量kg', '最大重量kg', '最长边cm', '次长边cm', '最短边cm', '面单模式', '仓配分离开关', '关联面单渠道', '状态', ...标发平台.map(platform => `${platform}标发设置（待核验）`), '备注', '更新时间（UTC+8）']
+  return '\uFEFF' + [headers, ...rows.map(r => ['本地虚构评审数据', r.name, r.code, r.provider, r.account, r.accountId, r.warehouse, r.warehouseId, r.countries.join(' / ') || '未配置', r.minWeight ?? '未配置', r.maxWeight ?? '未配置', r.maxLength ?? '未配置', r.maxWidth ?? '未配置', r.maxHeight ?? '未配置', 面单模式文本(r), r.temuSeparationEnabled ? '开启' : '关闭', 服务绑定文本(r).join('｜'), r.enabled ? '启用' : '停用', ...标发平台.map(platform => 标发设置文本(r.shipmentMappings.find(mapping => mapping.platform === platform))), r.remark, r.updatedAt])].map(line => line.map(cell).join(',')).join('\r\n')
 }

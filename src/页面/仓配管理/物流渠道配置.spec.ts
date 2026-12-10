@@ -1,7 +1,60 @@
 import { describe, expect, it } from 'vitest'
-import { 创建渠道配置样例, 创建空白标发设置, 复制渠道, 渠道来源键, 同步渠道清单, 批量渠道启停, 校验渠道配置, 渠道CSV, 渠道变更摘要, 追加渠道日志, 标发平台, type 渠道操作记录 } from './物流渠道配置'
+import { 创建Temu仓配分离渠道样例, 创建渠道配置样例, 创建空白标发设置, 复制渠道, 渠道来源键, 同步渠道清单, 批量渠道启停, 校验渠道配置, 更新渠道面单设置, 渠道CSV, 渠道变更摘要, 追加渠道日志, 查找Temu服务绑定, 标发平台, type 渠道操作记录 } from './物流渠道配置'
+import { Temu仓配分离试点 } from './Temu仓配分离配置'
+import { platformServiceRows } from './平台物流服务目录'
 
 const 时间 = '2026-09-28 16:30:00'
+
+describe('Temu 仓配分离渠道', () => {
+  const { siteCode, serviceId } = Temu仓配分离试点
+  const 美国服务 = { siteCode, serviceId }
+
+  it('存量渠道和试点均默认仓配一体，可为任意渠道关联多个现有平台物流渠道', () => {
+    const row = 创建渠道配置样例()[0]!
+    expect(创建Temu仓配分离渠道样例()).toMatchObject({ labelMode: '仓库回传', enabled: true, temuSeparationEnabled: false, temuServiceBindings: [] })
+    expect(row.labelMode).toBe('仓库回传')
+    expect(查找Temu服务绑定(row, siteCode)).toEqual([])
+    const 美国另一服务 = platformServiceRows.value.find(service => service.siteCode === siteCode && service.id !== serviceId)!
+    const 德国服务 = platformServiceRows.value.find(service => service.siteCode === 'DE')!
+    const bindings = [美国服务, { siteCode, serviceId: 美国另一服务.id }, { siteCode: 德国服务.siteCode, serviceId: 德国服务.id }]
+    更新渠道面单设置(row, true, bindings)
+    expect(row.labelMode).toBe('仓配分离')
+    expect(校验渠道配置(row)).toBe('')
+    expect(查找Temu服务绑定(row, siteCode)).toEqual(bindings.slice(0, 2))
+    expect(查找Temu服务绑定(row, 'DE')).toEqual(bindings.slice(-1))
+    expect(查找Temu服务绑定({ ...row, enabled: false }, siteCode)).toEqual([])
+    更新渠道面单设置(row, false, bindings)
+    expect(查找Temu服务绑定(row, siteCode)).toEqual([])
+    expect(row.labelMode).toBe('仓库回传')
+    expect(row.temuServiceBindings).toEqual(bindings)
+    expect(渠道CSV([row])).toContain('USPS Ground Advantage')
+    expect(JSON.parse(渠道变更摘要(row)).仓配分离).toBe('已关闭')
+  })
+
+  it('开启时校验所选渠道的身份和站点，拒绝空选、重复和已不存在的渠道', () => {
+    const row = 创建Temu仓配分离渠道样例()
+    更新渠道面单设置(row, true, [美国服务])
+    expect(校验渠道配置({ ...row, labelMode: '仓库回传' })).toContain('不一致')
+    expect(校验渠道配置({ ...row, temuServiceBindings: [] })).toContain('至少选择一个')
+    expect(校验渠道配置({ ...row, temuServiceBindings: [美国服务, 美国服务] })).toContain('只能选择一次')
+    expect(校验渠道配置({ ...row, temuServiceBindings: [{ ...美国服务, siteCode: 'DE' }] })).toContain('已不可用')
+  })
+
+  it('同步保留已有仓配分离配置，新增资料不自动开启', () => {
+    const row = 创建Temu仓配分离渠道样例()
+    更新渠道面单设置(row, true, [美国服务])
+    const source = { ...row, sourceName: '已刷新来源名', temuSeparationEnabled: false, temuServiceBindings: [] }
+    同步渠道清单([row], [source], [], 时间)
+    expect(row.temuSeparationEnabled).toBe(true)
+    expect(row.temuServiceBindings).toHaveLength(1)
+    const rows: (typeof row)[] = []
+    同步渠道清单(rows, [row], [], 时间)
+    expect(rows[0]?.temuSeparationEnabled).toBeUndefined()
+    expect(rows[0]?.temuServiceBindings).toBeUndefined()
+    expect(rows[0]?.enabled).toBe(false)
+    expect(rows[0]?.labelMode).toBe('仓库回传')
+  })
+})
 
 describe('三方仓物流渠道来源与本地配置', () => {
   it('外部代码可空保存、缺返保留且经映射明确为空时清空，不泄露至业务日志与导出', () => {
@@ -200,7 +253,7 @@ describe('渠道编辑与批量启停', () => {
     row.minWeight = null; row.maxWeight = Number.NaN
     expect(校验渠道配置(row)).toContain('最大重量')
     row.maxWeight = null; row.labelMode = '仓配分离'
-    expect(校验渠道配置(row)).toContain('本期仅')
+    expect(校验渠道配置(row)).toContain('不一致')
   })
 
   it('批量逐项返回成功、失败和跳过，重复ID不重复日志', () => {

@@ -59,4 +59,16 @@ describe('仓库与渠道分开选择', () => {
     expect(查找所选仓库物流(路由, 路由仓库键(基础路由), 'A')).toBe(基础路由)
     expect(查找所选仓库物流([基础路由, { ...基础路由 }], 路由仓库键(基础路由), 'A')).toBeUndefined()
   })
+
+  it('订单改仓可标出两种面单模式，选择事件仍返回仓渠道代码', async () => {
+    const 分离路由: 订单路由 = { ...基础路由, shippingChannel: '仓库自提', shippingChannelCode: 'PICKUP', labelMode: '仓配分离' }
+    const wrapper = mount(WarehouseChannelSelect, {
+      props: { routes: [基础路由, 分离路由], warehouse: 路由仓库键(基础路由), channel: 'A', showRouteMode: true },
+      global: { stubs, directives: { prototype: {} } },
+    })
+    expect(wrapper.findAll('[aria-label="物流渠道"] option').map(option => option.text())).toEqual(['渠道甲 · 仓配一体', '仓库自提 · 仓配分离'])
+    await wrapper.get('[aria-label="物流渠道"]').setValue('PICKUP')
+    expect(wrapper.emitted('update:channel')?.slice(-1)[0]).toEqual(['PICKUP'])
+    wrapper.unmount()
+  })
 })

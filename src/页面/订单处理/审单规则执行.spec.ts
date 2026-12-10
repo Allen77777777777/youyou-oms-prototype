@@ -63,6 +63,16 @@ describe('正式审单三种去向', () => {
     expect(执行待审核规则轮次('立即执行').发货条件拦截).toBe(1)
     expect(执行演示审核(单.systemOrderNo, 当前版本(单.systemOrderNo)).成功).toBe(true)
   })
+
+  it('立即和定时审单均跳过只读 Temu 沙盒订单', () => {
+    共享订单.value = [订单('只读沙盒单', { platformCode: 'Temu', prototypeSource: 'temuSandbox' })]
+    const 原单 = 克隆(共享订单.value[0]!)
+    for (const 来源 of ['立即执行', '定时执行'] as const) {
+      expect(执行待审核规则轮次(来源)).toMatchObject({ 总数: 0, 明细: [] })
+    }
+    expect(共享订单.value[0]).toEqual(原单)
+  })
+
   it('编辑为同值和随后拖动时，正式首命中与试算同步使用已保存顺序', () => {
     const 首条 = { ...克隆(人工), id: 'Z' }
     const 次条 = { ...克隆(自动), id: 'A' }

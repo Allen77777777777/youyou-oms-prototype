@@ -25,6 +25,10 @@ export function 运行自动推单轮次() {
         rows.push({ fulfillmentNo, status: '跳过', message: 已有执行.some(项 => 项.状态 === '下单失败') ? '原推单明确失败，请修复后人工重新推单' : '已有仓库执行，仅查询原请求，不重复推送' })
         continue
       }
+      if (订单.fulfillmentOrders.some(项 => 项.fulfillmentOrderNo === fulfillmentNo && 项.temuLogistics)) {
+        rows.push({ fulfillmentNo, status: '跳过', message: 'Temu 仓配分离原型由业务人员确认面单后推仓' })
+        continue
+      }
       const 人工办理 = 来源.some(单 => 单.fulfillmentOrders.find(项 => 项.fulfillmentOrderNo === fulfillmentNo)?.autoPushHold)
       const 原因 = 人工办理 ? ['该履约沿用异常恢复前的发货方案，请人工推单'] : 推单阻断原因(订单, fulfillmentNo)
       if (原因.length) {

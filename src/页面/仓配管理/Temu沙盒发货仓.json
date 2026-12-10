@@ -1,0 +1,2198 @@
+{
+  "syncedAt": "2026-12-09 14:08:36",
+  "sites": [
+    {
+      "siteCode": "US",
+      "warehouses": [
+        {
+          "warehouseId": "WH-09493581435012414",
+          "warehouseName": "美国沙盒发货仓 1",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": true,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-04661759570052414",
+          "warehouseName": "美国沙盒发货仓 2",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-07517914583172414",
+          "warehouseName": "美国沙盒发货仓 3",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": true
+        },
+        {
+          "warehouseId": "WH-05284529827972414",
+          "warehouseName": "美国沙盒发货仓 4",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-02535750758532414",
+          "warehouseName": "美国沙盒发货仓 5",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03566545285252414",
+          "warehouseName": "美国沙盒发货仓 6",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03308847247492414",
+          "warehouseName": "美国沙盒发货仓 7",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-09837215744132414",
+          "warehouseName": "美国沙盒发货仓 8",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-01590882427012414",
+          "warehouseName": "美国沙盒发货仓 9",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-01590840483972414",
+          "warehouseName": "美国沙盒发货仓 10",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-01590836592772414",
+          "warehouseName": "美国沙盒发货仓 11",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-08462828155012414",
+          "warehouseName": "美国沙盒发货仓 12",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03351773573252414",
+          "warehouseName": "美国沙盒发货仓 13",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-00603043451012414",
+          "warehouseName": "美国沙盒发货仓 14",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-09192937840772414",
+          "warehouseName": "美国沙盒发货仓 15",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 2,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-09880124252292414",
+          "warehouseName": "美国沙盒发货仓 16",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-04382590802052414",
+          "warehouseName": "美国沙盒发货仓 17",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-07131368140932414",
+          "warehouseName": "美国沙盒发货仓 18",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-01633828403332414",
+          "warehouseName": "美国沙盒发货仓 19",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-04210798366852414",
+          "warehouseName": "美国沙盒发货仓 20",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-08763425792132414",
+          "warehouseName": "美国沙盒发货仓 21",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 2,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-08763478220932414",
+          "warehouseName": "美国沙盒发货仓 22",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 2,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-02922291650692414",
+          "warehouseName": "美国沙盒发货仓 23",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-05323457075332414",
+          "warehouseName": "美国沙盒发货仓 24",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-05323439360132414",
+          "warehouseName": "美国沙盒发货仓 25",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-05323453962372414",
+          "warehouseName": "美国沙盒发货仓 26",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-06697823651972414",
+          "warehouseName": "美国沙盒发货仓 27",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-10477371904132414",
+          "warehouseName": "美国沙盒发货仓 28",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-10477382267012414",
+          "warehouseName": "美国沙盒发货仓 29",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-10477434695812414",
+          "warehouseName": "美国沙盒发货仓 30",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-10477392752772414",
+          "warehouseName": "美国沙盒发货仓 31",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 2,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-10477413724292414",
+          "warehouseName": "美国沙盒发货仓 32",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-04979856578692414",
+          "warehouseName": "美国沙盒发货仓 33",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-04979855390852414",
+          "warehouseName": "美国沙盒发货仓 34",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": true
+        },
+        {
+          "warehouseId": "WH-07041439887492414",
+          "warehouseName": "美国沙盒发货仓 35",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-06783752724612414",
+          "warehouseName": "美国沙盒发货仓 36",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": true
+        },
+        {
+          "warehouseId": "WH-09876143841412414",
+          "warehouseName": "美国沙盒发货仓 37",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-05237534208132414",
+          "warehouseName": "美国沙盒发货仓 38",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-05237555179652414",
+          "warehouseName": "美国沙盒发货仓 39",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-06611953029252414",
+          "warehouseName": "美国沙盒发货仓 40",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-08673508864132414",
+          "warehouseName": "美国沙盒发货仓 41",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-08673529835652414",
+          "warehouseName": "美国沙盒发货仓 42",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-06826703175812414",
+          "warehouseName": "美国沙盒发货仓 43",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-00641940172932414",
+          "warehouseName": "美国沙盒发货仓 44",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-00985537556612414",
+          "warehouseName": "美国沙盒发货仓 45",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-05795878400132414",
+          "warehouseName": "美国沙盒发货仓 46",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": true
+        },
+        {
+          "warehouseId": "WH-05280525824132414",
+          "warehouseName": "美国沙盒发货仓 47",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-05280483881092414",
+          "warehouseName": "美国沙盒发货仓 48",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-05280504852612414",
+          "warehouseName": "美国沙盒发货仓 49",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-08029282754692414",
+          "warehouseName": "美国沙盒发货仓 50",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-10090881065092414",
+          "warehouseName": "美国沙盒发货仓 51",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": true
+        },
+        {
+          "warehouseId": "WH-03218956329092414",
+          "warehouseName": "美国沙盒发货仓 52",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 57,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-05366403328132414",
+          "warehouseName": "美国沙盒发货仓 53",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-05022784921732414",
+          "warehouseName": "美国沙盒发货仓 54",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-08458814341252414",
+          "warehouseName": "美国沙盒发货仓 55",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": true
+        },
+        {
+          "warehouseId": "WH-09317799280772414",
+          "warehouseName": "美国沙盒发货仓 56",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-08630581893252414",
+          "warehouseName": "美国沙盒发货仓 57",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-08630567813252414",
+          "warehouseName": "美国沙盒发货仓 58",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-04851008798852414",
+          "warehouseName": "美国沙盒发货仓 59",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-07599762677892414",
+          "warehouseName": "美国沙盒发货仓 60",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-07599766328452414",
+          "warehouseName": "美国沙盒发货仓 61",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-07599787299972414",
+          "warehouseName": "美国沙盒发货仓 62",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-02102191662212414",
+          "warehouseName": "美国沙盒发货仓 63",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-02102196905092414",
+          "warehouseName": "美国沙盒发货仓 64",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03476640527492414",
+          "warehouseName": "美国沙盒发货仓 65",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03476598584452414",
+          "warehouseName": "美国沙盒发货仓 66",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 2,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03476619555972414",
+          "warehouseName": "美国沙盒发货仓 67",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03476617180292414",
+          "warehouseName": "美国沙盒发货仓 68",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03476642780292414",
+          "warehouseName": "美国沙盒发货仓 69",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 2,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03476600837252414",
+          "warehouseName": "美国沙盒发货仓 70",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03476621808772414",
+          "warehouseName": "美国沙盒发货仓 71",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": true
+        },
+        {
+          "warehouseId": "WH-03476644239492414",
+          "warehouseName": "自建仓",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03476638996612414",
+          "warehouseName": "美国沙盒发货仓 73",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03476597053572414",
+          "warehouseName": "美国沙盒发货仓 74",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": true
+        },
+        {
+          "warehouseId": "WH-03476618025092414",
+          "warehouseName": "美国沙盒发货仓 75",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-06912593541252414",
+          "warehouseName": "美国沙盒发货仓 76",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-10284136140932414",
+          "warehouseName": "美国沙盒发货仓 77",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-07878963138712414",
+          "warehouseName": "美国沙盒发货仓 78",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 2,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-04700686817432414",
+          "warehouseName": "美国沙盒发货仓 79",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-02123726561432414",
+          "warehouseName": "美国沙盒发货仓 80",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03884639314072414",
+          "warehouseName": "美国沙盒发货仓 81",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-01135879372952414",
+          "warehouseName": "美国沙盒发货仓 82",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-03541043302552414",
+          "warehouseName": "美国沙盒发货仓 83",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-01565360087192414",
+          "warehouseName": "美国沙盒发货仓 84",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        },
+        {
+          "warehouseId": "WH-04024228864152414",
+          "warehouseName": "Test warehouse",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-04367847219352414",
+          "warehouseName": "美国沙盒发货仓 86",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-00760031006872414",
+          "warehouseName": "美国沙盒发货仓 87",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 211,
+          "cooperativeWarehouseAuthorizationStatus": null,
+          "pushOrderToOpenPlatform": false,
+          "supportsUspsGroundAdvantage": null
+        }
+      ]
+    },
+    {
+      "siteCode": "DE",
+      "warehouses": [
+        {
+          "warehouseId": "WH-06100575170700183",
+          "warehouseName": "德国沙盒发货仓 1",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": true,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-02943741194380183",
+          "warehouseName": "德国沙盒发货仓 2",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 79
+        },
+        {
+          "warehouseId": "WH-02943793623180183",
+          "warehouseName": "德国沙盒发货仓 3",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 13
+        },
+        {
+          "warehouseId": "WH-02943751680140183",
+          "warehouseName": "德国沙盒发货仓 4",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 181
+        },
+        {
+          "warehouseId": "WH-02943772651660183",
+          "warehouseName": "德国沙盒发货仓 5",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 180
+        },
+        {
+          "warehouseId": "WH-10674711163020183",
+          "warehouseName": "德国沙盒发货仓 6",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-10674692812940183",
+          "warehouseName": "德国沙盒发货仓 7",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-09300297420940183",
+          "warehouseName": "德国沙盒发货仓 8",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-06551516098700183",
+          "warehouseName": "德国沙盒发货仓 9",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-00366792960140183",
+          "warehouseName": "德国沙盒发货仓 10",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 113
+        },
+        {
+          "warehouseId": "WH-02771957166220183",
+          "warehouseName": "德国沙盒发货仓 11",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-09923094507660183",
+          "warehouseName": "德国沙盒发货仓 12",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-02449819340940183",
+          "warehouseName": "德国沙盒发货仓 13",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 20
+        },
+        {
+          "warehouseId": "WH-07603775344780183",
+          "warehouseName": "德国沙盒发货仓 14",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 32
+        },
+        {
+          "warehouseId": "WH-00044680212620183",
+          "warehouseName": "德国沙盒发货仓 15",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 13
+        },
+        {
+          "warehouseId": "WH-06100573614220183",
+          "warehouseName": "德国沙盒发货仓 16",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-08505736704140183",
+          "warehouseName": "德国沙盒发货仓 17",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 113
+        },
+        {
+          "warehouseId": "WH-07303155527820183",
+          "warehouseName": "德国沙盒发货仓 18",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 20
+        },
+        {
+          "warehouseId": "WH-07303134556300183",
+          "warehouseName": "德国沙盒发货仓 19",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 53
+        },
+        {
+          "warehouseId": "WH-07303186985100183",
+          "warehouseName": "德国沙盒发货仓 20",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 50
+        },
+        {
+          "warehouseId": "WH-07303145042060183",
+          "warehouseName": "德国沙盒发货仓 21",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 20
+        },
+        {
+          "warehouseId": "WH-07303166013580183",
+          "warehouseName": "德国沙盒发货仓 22",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 13
+        },
+        {
+          "warehouseId": "WH-07303162224780183",
+          "warehouseName": "德国沙盒发货仓 23",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 13
+        },
+        {
+          "warehouseId": "WH-01805606318220183",
+          "warehouseName": "德国沙盒发货仓 24",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 167
+        },
+        {
+          "warehouseId": "WH-04897985147020183",
+          "warehouseName": "德国沙盒发货仓 25",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 162
+        },
+        {
+          "warehouseId": "WH-04210767032460183",
+          "warehouseName": "德国沙盒发货仓 26",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 98
+        },
+        {
+          "warehouseId": "WH-10825037639820183",
+          "warehouseName": "德国沙盒发货仓 27",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-10137816535180183",
+          "warehouseName": "德国沙盒发货仓 28",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 162
+        },
+        {
+          "warehouseId": "WH-10137868963980183",
+          "warehouseName": "德国沙盒发货仓 29",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 141
+        },
+        {
+          "warehouseId": "WH-10137852293260183",
+          "warehouseName": "德国沙盒发货仓 30",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 114
+        },
+        {
+          "warehouseId": "WH-10137827020940183",
+          "warehouseName": "德国沙盒发货仓 31",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 113
+        },
+        {
+          "warehouseId": "WH-10137810350220183",
+          "warehouseName": "德国沙盒发货仓 32",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 108
+        },
+        {
+          "warehouseId": "WH-10137847992460183",
+          "warehouseName": "德国沙盒发货仓 33",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 98
+        },
+        {
+          "warehouseId": "WH-10137878507660183",
+          "warehouseName": "德国沙盒发货仓 34",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 96
+        },
+        {
+          "warehouseId": "WH-10137836564620183",
+          "warehouseName": "德国沙盒发货仓 35",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 90
+        },
+        {
+          "warehouseId": "WH-10137802629260183",
+          "warehouseName": "德国沙盒发货仓 36",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 79
+        },
+        {
+          "warehouseId": "WH-10137829335180183",
+          "warehouseName": "德国沙盒发货仓 37",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-10137850306700183",
+          "warehouseName": "德国沙盒发货仓 38",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-10653257298060183",
+          "warehouseName": "德国沙盒发货仓 39",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 68
+        },
+        {
+          "warehouseId": "WH-10653215355020183",
+          "warehouseName": "德国沙盒发货仓 40",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-05155653980300183",
+          "warehouseName": "德国沙盒发货仓 41",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 181
+        },
+        {
+          "warehouseId": "WH-02750478837900183",
+          "warehouseName": "德国沙盒发货仓 42",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-00001745520780183",
+          "warehouseName": "德国沙盒发货仓 43",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 13
+        },
+        {
+          "warehouseId": "WH-00001703577740183",
+          "warehouseName": "德国沙盒发货仓 44",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 68
+        },
+        {
+          "warehouseId": "WH-00001724549260183",
+          "warehouseName": "德国沙盒发货仓 45",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 50
+        },
+        {
+          "warehouseId": "WH-00684869693580183",
+          "warehouseName": "德国沙盒发货仓 46",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 186
+        },
+        {
+          "warehouseId": "WH-00684890665100183",
+          "warehouseName": "德国沙盒发货仓 47",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 186
+        },
+        {
+          "warehouseId": "WH-04636241725580183",
+          "warehouseName": "德国沙盒发货仓 48",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 98
+        },
+        {
+          "warehouseId": "WH-04636262697100183",
+          "warehouseName": "德国沙盒发货仓 49",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 98
+        },
+        {
+          "warehouseId": "WH-00513091154060183",
+          "warehouseName": "德国沙盒发货仓 50",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-05667049287820183",
+          "warehouseName": "德国沙盒发货仓 51",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 98
+        },
+        {
+          "warehouseId": "WH-05667053025420183",
+          "warehouseName": "德国沙盒发货仓 52",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-10906911139980183",
+          "warehouseName": "德国沙盒发货仓 53",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 114
+        },
+        {
+          "warehouseId": "WH-04722157547660183",
+          "warehouseName": "德国沙盒发货仓 54",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 186
+        },
+        {
+          "warehouseId": "WH-03691327836300183",
+          "warehouseName": "德国沙盒发货仓 55",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-03691367157900183",
+          "warehouseName": "德国沙盒发货仓 56",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-06955520737420183",
+          "warehouseName": "法国仓库",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-04765107609740183",
+          "warehouseName": "德国沙盒发货仓 58",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 163
+        },
+        {
+          "warehouseId": "WH-08029282754700183",
+          "warehouseName": "德国沙盒发货仓 59",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 180
+        },
+        {
+          "warehouseId": "WH-09403657339020183",
+          "warehouseName": "德国沙盒发货仓 60",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 141
+        },
+        {
+          "warehouseId": "WH-03906140897420183",
+          "warehouseName": "德国沙盒发货仓 61",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-10434432983180183",
+          "warehouseName": "德国沙盒发货仓 62",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-05366364487820183",
+          "warehouseName": "德国沙盒发货仓 63",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 167
+        },
+        {
+          "warehouseId": "WH-07427987333260183",
+          "warehouseName": "德国沙盒发货仓 64",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 162
+        },
+        {
+          "warehouseId": "WH-08802380390540183",
+          "warehouseName": "德国沙盒发货仓 65",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 162
+        },
+        {
+          "warehouseId": "WH-08458800455820183",
+          "warehouseName": "德国沙盒发货仓 66",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-03476600688780183",
+          "warehouseName": "测试合作仓",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-03476594319500183",
+          "warehouseName": "德国沙盒发货仓 68",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-04163815301260183",
+          "warehouseName": "德国沙盒发货仓 69",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-03068577669260183",
+          "warehouseName": "德国沙盒发货仓 70",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-01264746741900183",
+          "warehouseName": "德国沙盒发货仓 71",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-06075070914700183",
+          "warehouseName": "德国沙盒发货仓 72",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-03712854630540183",
+          "warehouseName": "德国沙盒发货仓 73",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-01823086469260183",
+          "warehouseName": "德国沙盒发货仓 74",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-09607675084940183",
+          "warehouseName": "德国沙盒发货仓 75",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 90
+        },
+        {
+          "warehouseId": "WH-09607651778700183",
+          "warehouseName": "德国沙盒发货仓 76",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 90
+        },
+        {
+          "warehouseId": "WH-04110128210060183",
+          "warehouseName": "德国沙盒发货仓 77",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 90
+        },
+        {
+          "warehouseId": "WH-03422898872460183",
+          "warehouseName": "德国沙盒发货仓 78",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-10638476165260183",
+          "warehouseName": "德国沙盒发货仓 79",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 181,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-05140909875340183",
+          "warehouseName": "德国沙盒发货仓 80",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 20,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-05140941332620183",
+          "warehouseName": "德国沙盒发货仓 81",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 181,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-05140899389580183",
+          "warehouseName": "德国沙盒发货仓 82",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 20,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-05140920361100183",
+          "warehouseName": "德国沙盒发货仓 83",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 181,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-01704934092940183",
+          "warehouseName": "德国沙盒发货仓 84",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 162,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-01704955064460183",
+          "warehouseName": "德国沙盒发货仓 85",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 53,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-01704922050700183",
+          "warehouseName": "德国沙盒发货仓 86",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-06343508869260183",
+          "warehouseName": "德国沙盒发货仓 87",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 76
+        }
+      ]
+    },
+    {
+      "siteCode": "FR",
+      "warehouses": [
+        {
+          "warehouseId": "WH-07814570700940186",
+          "warehouseName": "法国沙盒发货仓 1",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": true,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-10502915092620186",
+          "warehouseName": "法国沙盒发货仓 2",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-04318120304780186",
+          "warehouseName": "法国沙盒发货仓 3",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 13
+        },
+        {
+          "warehouseId": "WH-04318161264780186",
+          "warehouseName": "法国沙盒发货仓 4",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 13
+        },
+        {
+          "warehouseId": "WH-04318197964940186",
+          "warehouseName": "法国沙盒发货仓 5",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 20
+        },
+        {
+          "warehouseId": "WH-04318124564620186",
+          "warehouseName": "法国沙盒发货仓 6",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 167
+        },
+        {
+          "warehouseId": "WH-04318143713420186",
+          "warehouseName": "法国沙盒发货仓 7",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 32
+        },
+        {
+          "warehouseId": "WH-04318198763660186",
+          "warehouseName": "法国沙盒发货仓 8",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 50
+        },
+        {
+          "warehouseId": "WH-04318167306380186",
+          "warehouseName": "法国沙盒发货仓 9",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 53
+        },
+        {
+          "warehouseId": "WH-04318183035020186",
+          "warehouseName": "法国沙盒发货仓 10",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-04318156329100186",
+          "warehouseName": "法国沙盒发货仓 11",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 13
+        },
+        {
+          "warehouseId": "WH-04318163886220186",
+          "warehouseName": "法国沙盒发货仓 12",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-04318121943180186",
+          "warehouseName": "法国沙盒发货仓 13",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-04318201897100186",
+          "warehouseName": "法国沙盒发货仓 14",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-04318159954060186",
+          "warehouseName": "法国沙盒发货仓 15",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 1,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-04318180925580186",
+          "warehouseName": "法国沙盒发货仓 16",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-04318149468300186",
+          "warehouseName": "法国沙盒发货仓 17",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 180
+        },
+        {
+          "warehouseId": "WH-04318128496780186",
+          "warehouseName": "法国沙盒发货仓 18",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 181
+        },
+        {
+          "warehouseId": "WH-04318144225420186",
+          "warehouseName": "法国沙盒发货仓 19",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 79
+        },
+        {
+          "warehouseId": "WH-05692539494540186",
+          "warehouseName": "法国沙盒发货仓 20",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-10674688880780186",
+          "warehouseName": "法国沙盒发货仓 21",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 20
+        },
+        {
+          "warehouseId": "WH-10674732134540186",
+          "warehouseName": "法国沙盒发货仓 22",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 113
+        },
+        {
+          "warehouseId": "WH-06551545180300186",
+          "warehouseName": "法国沙盒发货仓 23",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 96
+        },
+        {
+          "warehouseId": "WH-08720507166860186",
+          "warehouseName": "法国沙盒发货仓 24",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-07002537717900186",
+          "warehouseName": "法国沙盒发货仓 25",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-07002516746380186",
+          "warehouseName": "法国沙盒发货仓 26",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-06573043609740186",
+          "warehouseName": "法国沙盒发货仓 27",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 13
+        },
+        {
+          "warehouseId": "WH-01633830359180186",
+          "warehouseName": "法国沙盒发货仓 28",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 113
+        },
+        {
+          "warehouseId": "WH-07303177318540186",
+          "warehouseName": "法国沙盒发货仓 29",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 68
+        },
+        {
+          "warehouseId": "WH-01805608990860186",
+          "warehouseName": "法国沙盒发货仓 30",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 181
+        },
+        {
+          "warehouseId": "WH-01805606318220186",
+          "warehouseName": "法国沙盒发货仓 31",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 167
+        },
+        {
+          "warehouseId": "WH-03180000481420186",
+          "warehouseName": "法国沙盒发货仓 32",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 162
+        },
+        {
+          "warehouseId": "WH-10395543285900186",
+          "warehouseName": "法国沙盒发货仓 33",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 162
+        },
+        {
+          "warehouseId": "WH-09021151375500186",
+          "warehouseName": "法国沙盒发货仓 34",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-04210790379660186",
+          "warehouseName": "法国沙盒发货仓 35",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 98
+        },
+        {
+          "warehouseId": "WH-00173544960140186",
+          "warehouseName": "法国沙盒发货仓 36",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 50
+        },
+        {
+          "warehouseId": "WH-00173550203020186",
+          "warehouseName": "法国沙盒发货仓 37",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 98
+        },
+        {
+          "warehouseId": "WH-00173508259980186",
+          "warehouseName": "法国沙盒发货仓 38",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 20
+        },
+        {
+          "warehouseId": "WH-00173529231500186",
+          "warehouseName": "法国沙盒发货仓 39",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-00173487288460186",
+          "warehouseName": "法国沙盒发货仓 40",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 68
+        },
+        {
+          "warehouseId": "WH-09622446796940186",
+          "warehouseName": "法国沙盒发货仓 41",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-02750499707020186",
+          "warehouseName": "法国沙盒发货仓 42",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-02746493563020186",
+          "warehouseName": "法国沙盒发货仓 43",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 98
+        },
+        {
+          "warehouseId": "WH-06010634434700186",
+          "warehouseName": "法国沙盒发货仓 44",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 13
+        },
+        {
+          "warehouseId": "WH-05667050158220186",
+          "warehouseName": "法国沙盒发货仓 45",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 114
+        },
+        {
+          "warehouseId": "WH-07814525890700186",
+          "warehouseName": "法国沙盒发货仓 46",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-07814502543500186",
+          "warehouseName": "法国沙盒发货仓 47",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-02316997222540186",
+          "warehouseName": "法国沙盒发货仓 48",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-00770781061260186",
+          "warehouseName": "法国沙盒发货仓 49",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 167
+        },
+        {
+          "warehouseId": "WH-07428008304780186",
+          "warehouseName": "法国沙盒发货仓 50",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 162
+        },
+        {
+          "warehouseId": "WH-10004976476300186",
+          "warehouseName": "法国沙盒发货仓 51",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 53
+        },
+        {
+          "warehouseId": "WH-10004992204940186",
+          "warehouseName": "法国沙盒发货仓 52",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 163
+        },
+        {
+          "warehouseId": "WH-01007030476940186",
+          "warehouseName": "法国沙盒发货仓 53",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 141
+        },
+        {
+          "warehouseId": "WH-01694205993100186",
+          "warehouseName": "法国沙盒发货仓 54",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-00577549475980186",
+          "warehouseName": "法国沙盒发货仓 55",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 114
+        },
+        {
+          "warehouseId": "WH-07621264189580186",
+          "warehouseName": "法国沙盒发货仓 56",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 186
+        },
+        {
+          "warehouseId": "WH-06934066094220186",
+          "warehouseName": "法国沙盒发货仓 57",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 98
+        },
+        {
+          "warehouseId": "WH-05559669186700186",
+          "warehouseName": "法国沙盒发货仓 58",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-01307659714700186",
+          "warehouseName": "法国沙盒发货仓 59",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 76
+        },
+        {
+          "warehouseId": "WH-09382221947020186",
+          "warehouseName": "法国沙盒发货仓 60",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 141
+        },
+        {
+          "warehouseId": "WH-09382218424460186",
+          "warehouseName": "法国沙盒发货仓 61",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 69
+        },
+        {
+          "warehouseId": "WH-04110125097100186",
+          "warehouseName": "法国沙盒发货仓 62",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 90
+        },
+        {
+          "warehouseId": "WH-08920491991180186",
+          "warehouseName": "法国沙盒发货仓 63",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 98
+        },
+        {
+          "warehouseId": "WH-05140918620300186",
+          "warehouseName": "法国沙盒发货仓 64",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 20,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-01704913326220186",
+          "warehouseName": "法国沙盒发货仓 65",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 162,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-01704922439820186",
+          "warehouseName": "法国沙盒发货仓 66",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 76,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-01704943411340186",
+          "warehouseName": "法国沙盒发货仓 67",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 69,
+          "warehouseBrand": "沙盒仓库品牌"
+        },
+        {
+          "warehouseId": "WH-00845949952140186",
+          "warehouseName": "法国沙盒发货仓 68",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "warehouseManagementType": 0,
+          "regionId1": 69,
+          "warehouseBrand": "沙盒仓库品牌"
+        }
+      ]
+    },
+    {
+      "siteCode": "JP",
+      "warehouses": [
+        {
+          "warehouseId": "WH-05864318566553558",
+          "warehouseName": "日本沙盒发货仓 1",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": true,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-02771959398553558",
+          "warehouseName": "日本沙盒发货仓 2",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-02771980370073558",
+          "warehouseName": "日本沙盒发货仓 3",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-05370397522073558",
+          "warehouseName": "日本沙盒发货仓 4",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-05370449950873558",
+          "warehouseName": "日本沙盒发货仓 5",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-03351819427993558",
+          "warehouseName": "日本沙盒发货仓 6",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-00946597519513558",
+          "warehouseName": "日本沙盒发货仓 7",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-01633807626393558",
+          "warehouseName": "日本沙盒发货仓 8",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-03867158548633558",
+          "warehouseName": "日本沙盒发货仓 9",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-08076268667033558",
+          "warehouseName": "日本沙盒发货仓 10",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-09575460495513558",
+          "warehouseName": "日本沙盒发货仓 11",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-05280503931033558",
+          "warehouseName": "日本沙盒发货仓 12",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-03154474680473558",
+          "warehouseName": "日本沙盒发货仓 13",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        },
+        {
+          "warehouseId": "WH-10370039541913558",
+          "warehouseName": "日本沙盒发货仓 14",
+          "enableBuyShippingLabel": true,
+          "defaultWarehouse": false,
+          "regionId1": 100
+        }
+      ]
+    }
+  ]
+}

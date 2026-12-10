@@ -6,9 +6,14 @@ import { ElAlert, ElButton, ElConfigProvider, ElDialog, ElForm, ElFormItem, ElIc
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import type { 原型标注 } from '@/类型/标注'
 import ChannelFieldHelp from './渠道字段说明.vue'
+import PlatformChannelSettings from './平台物流渠道设置.vue'
+import PlatformLogistics from './平台物流面板.vue'
+import PlatformQuote from './平台物流包裹试查.vue'
+import { 系统面单渠道目录, 面单渠道说明, 面单渠道选项名称 } from './面单渠道目录'
+import { getSalesSite } from '../Temu店铺授权/销售站点'
 import { 仓储服务商, 演示时间 } from './仓配模型'
-import { 渠道会话, 渠道会话审计 } from './仓配会话'
-import { 渠道国家, 创建空白标发设置, 创建渠道配置样例, 复制渠道, 校验渠道配置, 渠道变更摘要, 追加渠道日志, 批量渠道启停, 同步渠道清单, 渠道CSV, type 渠道配置, type 渠道处理结果 } from './物流渠道配置'
+import { 渠道会话, 渠道会话审计 } from './渠道状态'
+import { 渠道国家, 创建空白标发设置, 创建渠道配置样例, 复制渠道, 校验渠道配置, 更新渠道面单设置, 渠道变更摘要, 追加渠道日志, 批量渠道启停, 同步渠道清单, 渠道CSV, type 渠道配置, type 渠道处理结果 } from './物流渠道配置'
 import MultiFilter from '@/组件/筛选/多选筛选.vue'
 import FieldSearch from '@/组件/筛选/字段搜索.vue'
 import DateRange from '@/组件/筛选/时间范围.vue'
@@ -17,6 +22,12 @@ import { 排序列表, 读取排序时刻 } from '@/组件/筛选/筛选工具'
 import { 默认渠道筛选, 校验渠道筛选, 查询物流渠道, 读取渠道同步范围 } from './物流渠道筛选模型'
 
 const 渠道列表 = 渠道会话
+const 渠道分类 = ref<'warehouse' | 'platform'>('warehouse')
+const 平台子页签 = ref<'channels' | 'warehouses'>('channels')
+const 平台导航 = [{ id: 'temu', label: 'Temu 平台物流' }]
+watch(渠道分类, category => {
+  if (category === 'platform') 平台子页签.value = 'channels'
+})
 const 账号列表 = computed(() => [...new Map(渠道列表.value.map(r => [r.accountId, { id: r.accountId, label: `${r.provider} · ${r.account}`, provider: r.provider }])).values()])
 interface 导航节点 { id: string; label: string; provider?: string; warehouseId?: string; count: number; children?: 导航节点[] }
 const 导航搜索 = ref(''), 当前导航 = ref<导航节点>({ id: 'all', label: '全部三方仓', count: 0 })
@@ -52,12 +63,33 @@ function 刷新() { 查询(); ElMessage.success('已按当前条件刷新列表'
 
 const 编辑打开 = ref(false), 只读 = ref(false), 表单错误 = ref('')
 const 草稿 = reactive<渠道配置>({ ...复制渠道(渠道列表.value[0]!), shipmentMappings: 复制渠道(渠道列表.value[0]?.shipmentMappings ?? 创建空白标发设置()) })
+const 已选面单渠道 = ref<string[]>([])
+const 仓配分离 = computed(() => Boolean(草稿.temuSeparationEnabled))
+const 面单目录 = computed(系统面单渠道目录)
+const 面单按ID = computed(() => new Map(面单目录.value.map(service => [service.id, service])))
+const 已失效的已选渠道 = computed(() => 已选面单渠道.value.filter(id => !面单按ID.value.has(id)))
+function 面单名称(id: string) {
+  const 渠道 = 面单按ID.value.get(id)
+  return 渠道 ? 面单渠道选项名称(渠道) : `已不可用 · ${id}`
+}
 const 已填标发平台数 = computed(() => 草稿.shipmentMappings.filter(mapping => mapping.carrierCode.trim()).length)
-function 打开配置(row: 渠道配置, readonly = false) { Object.assign(草稿, 复制渠道(row), { shipmentMappings: 复制渠道(row.shipmentMappings ?? 创建空白标发设置()) }); 只读.value = readonly; 表单错误.value = ''; 编辑打开.value = true }
+function 打开配置(row: 渠道配置, readonly = false) {
+  Object.assign(草稿, 复制渠道(row), {
+    shipmentMappings: 复制渠道(row.shipmentMappings ?? 创建空白标发设置()),
+    temuSeparationEnabled: Boolean(row.temuSeparationEnabled),
+    temuServiceBindings: 复制渠道(row.temuServiceBindings ?? []),
+    externalLabelChannelIds: [...(row.externalLabelChannelIds ?? [])],
+  })
+  已选面单渠道.value = [...(row.temuServiceBindings ?? []).map(binding => binding.serviceId), ...(row.externalLabelChannelIds ?? [])]
+  只读.value = readonly
+  表单错误.value = ''
+  编辑打开.value = true
+}
 const route = useRoute()
 watch(() => [route.path, route.query.channelId], ([path, id]) => {
   if (path !== '/oms/warehouse-delivery/logistics-channels' || typeof id !== 'string' || !id) return
   const matches = 渠道列表.value.filter(row => row.id === id)
+  渠道分类.value = 'warehouse'
   if (matches.length !== 1) { 编辑打开.value = false; ElMessage.warning('未找到唯一关联的物流渠道，请核查渠道身份'); return }
   当前导航.value = { id: 'all', label: '全部三方仓', count: 渠道列表.value.length }
   重置(); 筛选.keywordType = 'code'; 筛选.searchMatch = 'exact'; 筛选.keyword = matches[0]!.code; 查询()
@@ -66,6 +98,17 @@ watch(() => [route.path, route.query.channelId], ([path, id]) => {
 function 保存() {
   草稿.name = 草稿.name.trim(); 草稿.remark = 草稿.remark.trim()
   草稿.shipmentMappings.forEach(mapping => { mapping.carrierCode = mapping.carrierCode.trim(); mapping.trackingUrl = (mapping.trackingUrl ?? '').trim() })
+  const externalIds = 已选面单渠道.value.filter(id => {
+    const 渠道 = 面单按ID.value.get(id)
+    return 渠道 ? 渠道.type !== '平台物流' : 草稿.externalLabelChannelIds?.includes(id)
+  })
+  const bindings = 已选面单渠道.value.filter(id => !externalIds.includes(id)).flatMap(serviceId => {
+    const site = 面单按ID.value.get(serviceId)?.siteCode ?? 草稿.temuServiceBindings?.find(binding => binding.serviceId === serviceId)?.siteCode
+    const siteCode = site ? getSalesSite(site)?.code : undefined
+    return siteCode ? [{ siteCode, serviceId }] : []
+  })
+  if (bindings.length + externalIds.length !== 已选面单渠道.value.length) { 表单错误.value = '所选面单渠道已不可用，请重新选择'; return }
+  更新渠道面单设置(草稿, 仓配分离.value, bindings, externalIds)
   表单错误.value = 校验渠道配置(草稿)
   if (表单错误.value) return
   const row = 渠道列表.value.find(r => r.id === 草稿.id)
@@ -74,7 +117,7 @@ function 保存() {
   if (before === next) { 编辑打开.value = false; ElMessage.info('配置未发生变化'); return }
   const time = 演示时间()
   Object.assign(row, 复制渠道(草稿), { providerCode: row.providerCode, updatedAt: time })
-  追加渠道日志(渠道会话审计.value, row, '编辑配置', before, time, '保存业务名称、备注、限制及各平台标发设置；不修改来源身份、实际发运事实及历史提交快照。')
+  追加渠道日志(渠道会话审计.value, row, '编辑配置', before, time, '保存渠道业务配置及本次面单设置。')
   编辑打开.value = false; 清空选择(); ElMessage.success('渠道配置已保存')
 }
 const 日志打开 = ref(false), 日志渠道 = ref<渠道配置>()
@@ -128,11 +171,11 @@ function 导出() {
 }
 function 数值输入(key: 'minWeight' | 'maxWeight' | 'maxLength' | 'maxWidth' | 'maxHeight', value: number | undefined | null) { 草稿[key] = value ?? null }
 const 标注细则: Record<string, Partial<原型标注>> = {
-  overview: { 分类: '页面', 前置条件: ['从 OMS → 仓配管理 → 物流渠道管理进入。'], 触发方式: ['进入三方仓物流分类。'], 系统动作: ['加载当前浏览器会话的 60 条虚构渠道；四类入口仅开放三方仓物流。'], 成功结果: ['账号、仓库与来源身份完整区分；切中台页签保留编辑，刷新浏览器恢复初始样例。'], 验收要点: ['API 对接物流、自定义物流、平台物流均不可进入。'] },
+  overview: { 分类: '页面', 前置条件: ['从 OMS → 仓配管理 → 物流渠道管理进入。'], 触发方式: ['切换三方仓物流或平台物流。'], 系统动作: ['三方仓按服务商和仓库定位。平台物流默认展示平台站点的物流渠道，Temu 仓库绑定按店铺和订单授权定位。'], 成功结果: ['切换分类保留当前原型会话中的配置。'], 验收要点: ['平台物流默认打开物流渠道设置；在 Temu 仓库绑定中同步发货仓、绑定中台仓并试查包裹渠道。'] },
   filters: { 版本: '2026-10-09', 触发方式: ['导航限定范围；公共多选确定后写草稿，查询才应用；字段搜索支持名称/内部代码模糊、精确与多行；排序确定立即重排。'], 系统动作: ['账号、启停、目的国家分类内 OR、字段间 AND；更新时间使用中文北京时间秒级范围。查询回首页并清除勾选。', '同步只按导航与已应用账号数组 OR，不受搜索、启停、国家、时间、排序、勾选和分页限制；外部渠道代码不进入任何搜索。'], 成功结果: ['表格展示当前页，页脚显示命中总数；排序不提交未应用草稿。'], 异常处理: ['国家未配置不视为全球可达；无效时间或超额精确输入不替换上次查询。'], 验收要点: ['同名账号按稳定 ID 隔离，多账号同步范围完整；重置保留导航，固定紧凑控件按组换行。'], prd引用: ['PRD/物流渠道管理功能PRD.md#42-筛选与分页', 'PRD/列表筛选组件规范.md'] },
   navigation: { 触发方式: ['搜索服务商或仓库，展开服务商并选择节点。'], 系统动作: ['以服务商→仓库缩小范围，账号通过右侧稳定 ID 筛选；切节点清空账号和勾选。'], 验收要点: ['同名美西仓分属不同服务商，筛选结果不能合并。'] },
   mapping: { 分类: '字段', 触发方式: ['点击详情、编辑或日志。'], 系统动作: ['一行代表服务商、账号、仓库及来源渠道的独立组合；渠道代码为原型生成的 DEMO 码。', '仓库在左侧导航定位，列表不重复展示适用仓库；详情和导出保留来源仓库身份。', '业务列按最小宽度弹性分配剩余空间，宽屏填满右侧内容区；勾选、状态和操作列维持固定宽度，窄屏在表格内部横向滚动。'], 异常处理: ['不以同名渠道、同名账号或来源代码单独合并记录。'], 验收要点: ['同名渠道跨账号分别编辑与记日志。'] },
-  scope: { 分类: '规则', 事实等级: '已确认', 触发方式: ['查看面单设置。'], 系统动作: ['本期固定仓配一体、仓库提供面单；仓配分离为后续范围。', '页面以业务含义解释两种模式：仓配一体由仓库提供面单并发货；仓配分离由卖家提供面单，仓库按面单发货。'], 异常处理: ['没有自传面单、API 购买面单或平台面单操作。'], 验收要点: ['不能切换到其他面单模式。'] },
+  scope: { 分类: '规则', 事实等级: '已确认', 触发方式: ['在三方仓渠道的面单设置中单选仓配一体或仓配分离。'], 系统动作: ['仓配分离可以关联多个面单渠道。平台物流校验订单店铺授权、销售站点及发货仓映射。API 对接物流与自定义物流使用本地演示渠道。'], 异常处理: ['仓配分离至少关联一个面单渠道；订单实时复验后无有效候选时提示原因。'], 验收要点: ['切回仓配一体保留已关联渠道，历史履约采用此前快照。'] },
   form: { 触发方式: ['编辑后点击保存，或点击取消。'], 系统动作: ['只在保存时写回业务配置；来源身份及渠道代码只读；校验名称、非负数字及重量上下限。', '基础信息仓库字段显示为所属仓库名称；详情删除来源与核验展示模块，sourceId、sourceName、syncedAt 等来源数据及同步逻辑保留。'], 成功结果: ['保存后更新时间和日志；取消后原记录不变。'], 异常处理: ['无效表单保持打开；未配置限制保留空值，限制草案不自动成为订单门禁。'], 验收要点: ['最小重量大于最大重量被拒绝；取消编辑不改变渠道。'] },
   shipment: {
     分类: '规则',
@@ -166,12 +209,13 @@ function 标注(id: string, 标题: string, 说明: string): 原型标注 {
 
 <template>
   <ElConfigProvider :locale="zhCn">
-    <section class="渠道页面" v-prototype="标注('overview', '渠道分类及本期范围', '按用户列出的四类展示；本期开放三方仓物流，其他三类作为后续入口。')">
-      <ElTabs model-value="warehouse" class="渠道分类">
+    <section class="渠道页面" v-prototype="标注('overview', '物流渠道分类', '通过页签切换三方仓物流和 Temu 平台物流。')">
+      <ElTabs v-model="渠道分类" class="渠道分类">
         <ElTabPane name="warehouse" label="三方仓物流" />
-        <ElTabPane v-for="category in ['API对接物流', '自定义物流', '平台物流']" :key="category" :name="category" disabled><template #label><span>{{ category }}<small>未开放</small></span></template></ElTabPane>
+        <ElTabPane v-for="category in ['API对接物流', '自定义物流']" :key="category" :name="category" disabled><template #label><span>{{ category }}<small>未开放</small></span></template></ElTabPane>
+        <ElTabPane name="platform" label="平台物流" />
       </ElTabs>
-      <div class="渠道工作区">
+      <div v-show="渠道分类 === 'warehouse'" class="渠道工作区">
         <aside class="渠道导航" v-prototype="标注('navigation', '按服务商及仓库定位', '服务商和仓库使用稳定身份筛选；账号在右侧选择，同名仓库不跨服务商合并。')">
           <div class="导航标题"><ElIcon><OfficeBuilding /></ElIcon><strong>仓储服务商</strong><span>{{ 仓储服务商.length }}</span></div>
           <ElInput v-model="导航搜索" aria-label="搜索服务商或仓库" clearable :prefix-icon="Search" placeholder="搜索服务商 / 仓库" size="small" />
@@ -201,7 +245,13 @@ function 标注(id: string, 标题: string, 说明: string): 原型标注 {
               <ElTableColumn label="渠道名称 / 渠道代码" min-width="194" fixed="left"><template #default="{ row }"><button class="渠道名称链接" @click="打开配置(row as 渠道配置, true)">{{ row.name }}</button><div class="渠道次行 渠道代码">{{ row.code }}</div></template></ElTableColumn>
               <ElTableColumn label="服务商 / 仓库账号" min-width="149"><template #default="{ row }">{{ row.provider }}<div class="渠道次行">{{ row.account }}</div></template></ElTableColumn>
               <ElTableColumn label="目的国家 / 地区" min-width="135"><template #default="{ row }">{{ row.countries.length ? row.countries.join('、') : '未配置' }}</template></ElTableColumn>
-              <ElTableColumn label="面单模式" min-width="132"><template #default><span>仓配一体</span><div class="渠道次行">仓库提供面单</div></template></ElTableColumn>
+              <ElTableColumn label="面单模式" min-width="153">
+                <template #default="{ row }">
+                  <span>{{ row.labelMode === '仓配分离' ? '仓配分离' : '仓配一体' }}</span>
+                  <div v-if="row.labelMode === '仓配分离'" class="渠道次行">OMS 办理面单</div>
+                  <div v-else class="渠道次行">仓库提供面单</div>
+                </template>
+              </ElTableColumn>
               <ElTableColumn label="状态" width="102" fixed="right"><template #default="{ row }"><ElSwitch :model-value="row.enabled" :aria-label="`${row.name} ${row.code}启停`" @click="打开启停(!row.enabled, [row as 渠道配置])" /><span class="渠道开关文字">{{ row.enabled ? '启用' : '停用' }}</span></template></ElTableColumn>
               <ElTableColumn label="更新时间（UTC+8）" min-width="171"><template #default="{ row }"><span class="渠道时间">{{ row.updatedAt }}</span></template></ElTableColumn>
               <ElTableColumn label="操作" width="137" fixed="right"><template #default="{ row }"><ElButton link type="primary" @click="打开配置(row as 渠道配置, true)">详情</ElButton><ElButton link type="primary" @click="打开配置(row as 渠道配置)">编辑</ElButton><ElButton link type="primary" @click="打开日志(row as 渠道配置)">日志</ElButton></template></ElTableColumn>
@@ -209,6 +259,26 @@ function 标注(id: string, 标题: string, 说明: string): 原型标注 {
             </ElTable>
           </div>
           <footer class="渠道分页"><span>勾选仅保留在当前页</span><ElPagination v-model:current-page="页码" v-model:page-size="页大小" :page-sizes="[10, 20, 50]" :total="查询结果.length" layout="total, sizes, prev, pager, next, jumper" @current-change="翻页" @size-change="改每页" /></footer>
+        </main>
+      </div>
+      <div v-if="渠道分类 === 'platform'" class="渠道工作区">
+        <aside class="渠道导航" aria-label="物流平台导航">
+          <div class="导航标题"><ElIcon><OfficeBuilding /></ElIcon><strong>物流平台</strong></div>
+          <ElTree :data="平台导航" node-key="id" current-node-key="temu" highlight-current>
+            <template #default="{ data }"><span class="导航树行"><span>{{ data.label }}</span></span></template>
+          </ElTree>
+        </aside>
+        <main class="渠道主体">
+          <ElTabs v-model="平台子页签" class="渠道分类 平台物流子页签">
+            <ElTabPane name="channels" label="物流渠道设置" />
+            <ElTabPane name="warehouses" label="Temu 仓库绑定" />
+          </ElTabs>
+          <PlatformChannelSettings v-show="平台子页签 === 'channels'" />
+          <PlatformLogistics v-show="平台子页签 === 'warehouses'">
+            <template #channel-query="{ warehouses, scope }">
+              <PlatformQuote :warehouses="warehouses" :region="scope?.region" :disabled="!scope || !!scope.unavailableReason || scope.region === 'GLOBAL'" />
+            </template>
+          </PlatformLogistics>
         </main>
       </div>
     </section>
@@ -227,10 +297,31 @@ function 标注(id: string, 标题: string, 说明: string): 原型标注 {
             <ElFormItem label="包裹实重（kg）" class="渠道跨两列"><div class="渠道数值范围"><ElInputNumber :model-value="草稿.minWeight" :controls="false" :precision="3" placeholder="最小重量" @update:model-value="v => 数值输入('minWeight', v)" /><span>至</span><ElInputNumber :model-value="草稿.maxWeight" :controls="false" :precision="3" placeholder="最大重量" @update:model-value="v => 数值输入('maxWeight', v)" /><span>kg</span></div></ElFormItem><div />
             <ElFormItem label="最长边上限（cm）"><ElInputNumber :model-value="草稿.maxLength" :controls="false" :precision="2" placeholder="未配置" @update:model-value="v => 数值输入('maxLength', v)" /></ElFormItem><ElFormItem label="次长边上限（cm）"><ElInputNumber :model-value="草稿.maxWidth" :controls="false" :precision="2" placeholder="未配置" @update:model-value="v => 数值输入('maxWidth', v)" /></ElFormItem><ElFormItem label="最短边上限（cm）"><ElInputNumber :model-value="草稿.maxHeight" :controls="false" :precision="2" placeholder="未配置" @update:model-value="v => 数值输入('maxHeight', v)" /></ElFormItem>
           </div></section>
-          <section class="渠道表单分区" v-prototype="标注('scope', '本期仓库提供面单', '用户确认本期仓配一体、由仓库提供面单，仓配分离为后续范围。')"><h3>面单设置</h3><div class="渠道面单设置"><ElRadioGroup model-value="warehouse"><ElRadio value="warehouse">仓库提供面单（仓配一体）</ElRadio><ElRadio value="separate" disabled>自传面单（后期开放）</ElRadio></ElRadioGroup><p>仓配一体由仓库提供面单并发货；仓配分离由卖家提供面单，仓库按面单发货。</p></div></section>
+          <section class="渠道表单分区" v-prototype="标注('scope', '仓库渠道的面单设置', '选择仓配分离后可关联多个面单渠道。')">
+            <h3>面单设置</h3>
+            <div class="渠道面单设置">
+              <div class="面单模式选择">
+                <ElRadioGroup v-model="草稿.temuSeparationEnabled" aria-label="面单模式" :disabled="只读">
+                  <ElRadio :value="false">仓配一体</ElRadio>
+                  <ElRadio :value="true">仓配分离</ElRadio>
+                </ElRadioGroup>
+                <span class="渠道次行">{{ 仓配分离 ? 'OMS 办理面单后交仓' : '仓库提供面单并发货' }}</span>
+              </div>
+              <ElFormItem v-if="仓配分离" label="关联面单渠道" :required="!只读" class="平台渠道选择">
+                <template #label><ChannelFieldHelp 标题="关联面单渠道" :内容="面单渠道说明" /></template>
+                <ul v-if="只读" class="已选平台渠道">
+                  <li v-for="id in 已选面单渠道" :key="id">{{ 面单名称(id) }}</li>
+                </ul>
+                <ElSelect v-else v-model="已选面单渠道" multiple filterable clearable aria-label="关联面单渠道" placeholder="搜索并选择面单渠道" :collapse-tags="已选面单渠道.length > 2" collapse-tags-tooltip :max-collapse-tags="2">
+                  <ElOption v-for="id in 已失效的已选渠道" :key="id" :label="面单名称(id)" :value="id" />
+                  <ElOption v-for="channel in 面单目录" :key="channel.id" :label="面单渠道选项名称(channel)" :value="channel.id" />
+                </ElSelect>
+              </ElFormItem>
+            </div>
+          </section>
           <section class="渠道表单分区" v-prototype="标注('shipment', '按渠道与平台维护标发映射', '为当前物流渠道分别配置各平台的承运商代码、标发单号来源和查询地址。该配置不依赖实际承运商、单一/多个承运商设定；保存不触发标发。')">
             <h3>标发设置 <span>已填写 {{ 已填标发平台数 }} / {{ 草稿.shipmentMappings.length }} 个平台</span></h3>
-            <p class="渠道标发说明">按平台配置标发时使用的承运商，标发单号取仓库回传的跟踪号。未配置的平台需补齐后才能自动标发。</p>
+            <p class="渠道标发说明">{{ 仓配分离 ? '按所选面单渠道和平台规则办理标发。平台购单的发货结果以平台回执为准。' : '按平台配置标发时使用的承运商，标发单号取仓库回传的跟踪号。未配置的平台需补齐后才能自动标发。' }}</p>
             <ElTable :data="草稿.shipmentMappings" row-key="platform" border class="渠道标发表">
               <ElTableColumn prop="platform" label="平台" width="105" />
               <ElTableColumn label="承运商" min-width="200">

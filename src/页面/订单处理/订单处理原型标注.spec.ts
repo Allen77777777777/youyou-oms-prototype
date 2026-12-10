@@ -145,6 +145,38 @@ describe('订单处理业务与原型标注索引集成', { timeout: 20_000 }, (
     expect(平台状态标签?.element.nextElementSibling?.textContent).toBe('不适用')
     expect(快照()).toBe(手工快照)
   })
+  it('Temu 沙盒混合父单只展示和检索卖家子单，并沿用同一个全渠道详情入口', async () => {
+    const 模板 = 共享订单.value[0]!
+    const 商品 = 模板.items[0]!
+    const 卖家行 = { ...商品, externalLineId: 'O-SELLER-CHECK', platformSku: 'TEMU-SELLER-CHECK', fulfillmentMode: '自配送' as const, orderedQuantity: 2, fulfillableQuantity: 2 }
+    const 合作仓行 = { ...商品, externalLineId: 'O-PLATFORM-CHECK', platformSku: 'TEMU-PLATFORM-CHECK', fulfillmentMode: '平台履约' as const, orderedQuantity: 3, fulfillableQuantity: undefined }
+    共享订单.value = [{
+      ...模板, prototypeSource: 'temuSandbox', systemOrderNo: 'OMS-TEMU-MIXED-CHECK', platformOrderNo: 'PO-MIXED-CHECK',
+      platformCode: 'Temu', platformOrderStatus: '2', processingStatus: '待审核', fulfillmentMode: '混合履约',
+      defaultRoute: undefined, handlerAssignment: undefined, blockReason: undefined, fulfillmentOrders: [],
+      items: [卖家行, 合作仓行],
+    }]
+    const before = 快照()
+    await 打开()
+    const row = 主行()[0]!
+    expect(row.text()).toContain('O-SELLER-CHECK')
+    expect(row.text()).toContain('待发数量 2 件')
+    expect(row.text()).toContain('库存校验：结果未知')
+    expect(row.text()).toContain('Temu 沙盒 · 只读')
+    expect(row.text()).not.toContain('O-PLATFORM-CHECK')
+    expect(row.get('input[type="checkbox"]').attributes('disabled')).toBeDefined()
+    expect(row.get('.行操作').text()).toBe('订单详情')
+    const search = page.getComponent(FieldSearch)
+    search.vm.$emit('update:field', 'platformSku')
+    search.vm.$emit('update:modelValue', 'TEMU-PLATFORM-CHECK')
+    await 稳定(); await 按钮(page.get('.筛选操作'), '查询').trigger('click'); await 布局()
+    expect(主行()).toHaveLength(0)
+    await 搜索单号('OMS-TEMU-MIXED-CHECK')
+    await 按钮(主行()[0]!, '订单详情').trigger('click'); await 布局()
+    expect(router.currentRoute.value.params.systemOrderNo).toBe('OMS-TEMU-MIXED-CHECK')
+    expect(快照()).toBe(before)
+  })
+
   it('模式开关不改业务事实或查询，重复行同 ID 只索引一张卡片', async () => {
     await 打开(); const before = 快照()
     expect(document.body.querySelector('[aria-label="原型标注索引"]')).toBeNull()

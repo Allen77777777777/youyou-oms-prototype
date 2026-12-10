@@ -1,0 +1,739 @@
+{
+  "syncedAt": "2026-12-09 14:04:52",
+  "sites": [
+    {
+      "siteCode": "US",
+      "regionId": "211",
+      "services": [
+        {
+          "shipCompanyId": "999286591",
+          "shippingCompanyName": "BFE express",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "314439762",
+          "shippingCompanyName": "UPS",
+          "shipLogisticsType": "Ground",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "960246690",
+          "shippingCompanyName": "USPS",
+          "shipLogisticsType": "DHL Parcel Plus",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "468275019",
+          "shippingCompanyName": "SpeedX",
+          "shipLogisticsType": "standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "732613859",
+          "shippingCompanyName": "UniUni",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "999304734",
+          "shippingCompanyName": "GOFO",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264950",
+          "shippingCompanyName": "GOFO EXPRESS",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265101",
+          "shippingCompanyName": "HORIZON LOGISTICS HUB",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "699272611",
+          "shippingCompanyName": "FedEx",
+          "shipLogisticsType": "FedEx freight",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "999289591",
+          "shippingCompanyName": "SwiftX",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "960246690",
+          "shippingCompanyName": "USPS",
+          "shipLogisticsType": "0024",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "314439762",
+          "shippingCompanyName": "UPS",
+          "shipLogisticsType": "2nd Day Air",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "581675979",
+          "shippingCompanyName": "DHL eCommerce",
+          "shipLogisticsType": "DHL Parcel Plus",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "699272611",
+          "shippingCompanyName": "FedEx",
+          "shipLogisticsType": "ground economy",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264934",
+          "shippingCompanyName": "CEVA",
+          "shipLogisticsType": "LTL Freight",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "314439762",
+          "shippingCompanyName": "UPS",
+          "shipLogisticsType": "3 Day Ground Freight",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "960246690",
+          "shippingCompanyName": "USPS",
+          "shipLogisticsType": "Ground Advantage Available via Logistics Provider",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "699272611",
+          "shippingCompanyName": "FedEx",
+          "shipLogisticsType": "Standard 2DAY",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "699272611",
+          "shippingCompanyName": "FedEx",
+          "shipLogisticsType": "express",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "193747895",
+          "shippingCompanyName": "MyIB",
+          "shipLogisticsType": "strandard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "314439762",
+          "shippingCompanyName": "UPS",
+          "shipLogisticsType": "Ground saver",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265027",
+          "shippingCompanyName": "Pilot",
+          "shipLogisticsType": "Basic non signature",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264938",
+          "shippingCompanyName": "YANWEN Express",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "207989418",
+          "shippingCompanyName": "OnTrac",
+          "shipLogisticsType": "Ground drop off",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "193747895",
+          "shippingCompanyName": "MyIB",
+          "shipLogisticsType": "standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "999304734",
+          "shippingCompanyName": "GOFO",
+          "shipLogisticsType": "Ground",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "314439762",
+          "shippingCompanyName": "UPS",
+          "shipLogisticsType": "Surepost",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "314439762",
+          "shippingCompanyName": "UPS",
+          "shipLogisticsType": "Next Day Air",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "581675979",
+          "shippingCompanyName": "DHL eCommerce",
+          "shipLogisticsType": "0024",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "960246690",
+          "shippingCompanyName": "USPS",
+          "shipLogisticsType": "Ground Advantage",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "699272611",
+          "shippingCompanyName": "FedEx",
+          "shipLogisticsType": "ground",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "314439762",
+          "shippingCompanyName": "UPS",
+          "shipLogisticsType": "Next Day Air Saver",
+          "logisticsProviderLabelList": []
+        }
+      ]
+    },
+    {
+      "siteCode": "DE",
+      "regionId": "76",
+      "services": [
+        {
+          "shipCompanyId": "578947137",
+          "shippingCompanyName": "DHL Paket",
+          "shipLogisticsType": "B2C",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "784213879",
+          "shippingCompanyName": "Poste Italiane",
+          "shipLogisticsType": "PDB EXPRESS",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "578947137",
+          "shippingCompanyName": "DHL Paket",
+          "shipLogisticsType": "Pickup By Maersk",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265351",
+          "shippingCompanyName": "SPS",
+          "shipLogisticsType": "PAN EUR",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264994",
+          "shippingCompanyName": "BRT Bartolini(DPD)",
+          "shipLogisticsType": "standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265110",
+          "shippingCompanyName": "DPD (PL)",
+          "shipLogisticsType": "PUDO DropOff",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "202399516",
+          "shippingCompanyName": "DHL Parcel",
+          "shipLogisticsType": "Home Delivery",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "314439762",
+          "shippingCompanyName": "UPS",
+          "shipLogisticsType": "UPS STANDARD",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "578947137",
+          "shippingCompanyName": "DHL Paket",
+          "shipLogisticsType": "C2C",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "547987123",
+          "shippingCompanyName": "GLS",
+          "shipLogisticsType": "GLS STANDARD",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "217968721",
+          "shippingCompanyName": "Hermes",
+          "shipLogisticsType": "SF Express Pan European Serivce",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "578947137",
+          "shippingCompanyName": "DHL Paket",
+          "shipLogisticsType": "Pan EU",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "198247895",
+          "shippingCompanyName": "colissimo",
+          "shipLogisticsType": "Colissimo International Drop off to delivery",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "999285591",
+          "shippingCompanyName": "GLS Romania",
+          "shipLogisticsType": "Pick up",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "193647656",
+          "shippingCompanyName": "Magyar Posta",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "202398511",
+          "shippingCompanyName": "J&T express",
+          "shipLogisticsType": "LOCAL",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "193647644",
+          "shippingCompanyName": "Chronopost",
+          "shipLogisticsType": "CLASSIC HOME DELIVER",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "578947137",
+          "shippingCompanyName": "DHL Paket",
+          "shipLogisticsType": "002400",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "999369926",
+          "shippingCompanyName": "DPD (LT)",
+          "shipLogisticsType": "Courier Collection",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "232078569",
+          "shippingCompanyName": "Austrian Post",
+          "shipLogisticsType": "pick up",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "699272611",
+          "shippingCompanyName": "FedEx",
+          "shipLogisticsType": "FICP",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "999393921",
+          "shippingCompanyName": "DHL Kleinpaket",
+          "shipLogisticsType": "B2C",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "217968721",
+          "shippingCompanyName": "Hermes",
+          "shipLogisticsType": "Pickup",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "209934439",
+          "shippingCompanyName": "speedy",
+          "shipLogisticsType": "Pick up",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "232078569",
+          "shippingCompanyName": "Austrian Post",
+          "shipLogisticsType": "drop off",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "217968721",
+          "shippingCompanyName": "Hermes",
+          "shipLogisticsType": "Dropoff HD",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "547987123",
+          "shippingCompanyName": "GLS",
+          "shipLogisticsType": "Courier Collection",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264724",
+          "shippingCompanyName": "Packeta",
+          "shipLogisticsType": "Dropoff HD Oversize",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "292893049",
+          "shippingCompanyName": "An Post",
+          "shipLogisticsType": "PUDO DropOff",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265110",
+          "shippingCompanyName": "DPD (PL)",
+          "shipLogisticsType": "Courier Collection",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "217968721",
+          "shippingCompanyName": "Hermes",
+          "shipLogisticsType": "002400",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "998264991",
+          "shippingCompanyName": "SEUR",
+          "shipLogisticsType": "Seur Classic Europe",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265218",
+          "shippingCompanyName": "DHL Parcel (PL)",
+          "shipLogisticsType": "Courier Collection",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "578947137",
+          "shippingCompanyName": "DHL Paket",
+          "shipLogisticsType": "Dropoff At Maersk",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "202309897",
+          "shippingCompanyName": "PostNL",
+          "shipLogisticsType": "Home Delivery",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "209334439",
+          "shippingCompanyName": "PPL",
+          "shipLogisticsType": "Home Delivery",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264724",
+          "shippingCompanyName": "Packeta",
+          "shipLogisticsType": "Dropoff HD",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "314439762",
+          "shippingCompanyName": "UPS",
+          "shipLogisticsType": "STANDARD",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "193647644",
+          "shippingCompanyName": "Chronopost",
+          "shipLogisticsType": "CHRONO CLASSIC",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264724",
+          "shippingCompanyName": "Packeta",
+          "shipLogisticsType": "Dropoff",
+          "logisticsProviderLabelList": []
+        }
+      ]
+    },
+    {
+      "siteCode": "FR",
+      "regionId": "69",
+      "services": [
+        {
+          "shipCompanyId": "999317921",
+          "shippingCompanyName": "GOFO FRANCE",
+          "shipLogisticsType": "DROPOFF",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "141252268",
+          "shippingCompanyName": "DHL",
+          "shipLogisticsType": "Premium",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "784213879",
+          "shippingCompanyName": "Poste Italiane",
+          "shipLogisticsType": "PDB EXPRESS",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265351",
+          "shippingCompanyName": "SPS",
+          "shipLogisticsType": "PAN EUR",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264994",
+          "shippingCompanyName": "BRT Bartolini(DPD)",
+          "shipLogisticsType": "standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "379877347",
+          "shippingCompanyName": "Colis Prive",
+          "shipLogisticsType": "Dropoff At Maersk",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265110",
+          "shippingCompanyName": "DPD (PL)",
+          "shipLogisticsType": "PUDO DropOff",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "202399516",
+          "shippingCompanyName": "DHL Parcel",
+          "shipLogisticsType": "Home Delivery",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "999317921",
+          "shippingCompanyName": "GOFO FRANCE",
+          "shipLogisticsType": "GOFO PICKUP",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "547987123",
+          "shippingCompanyName": "GLS",
+          "shipLogisticsType": "GLS STANDARD",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264958",
+          "shippingCompanyName": "CIRRO PARCEL",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "193647644",
+          "shippingCompanyName": "Chronopost",
+          "shipLogisticsType": "CHRONO C18 MAIL BOX",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "379877347",
+          "shippingCompanyName": "Colis Prive",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "202309897",
+          "shippingCompanyName": "PostNL",
+          "shipLogisticsType": "home delivery",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264867",
+          "shippingCompanyName": "CAINIAO",
+          "shipLogisticsType": "Cainiao Standard Service",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "198247895",
+          "shippingCompanyName": "colissimo",
+          "shipLogisticsType": "Colissimo France Drop off to delivery",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "999317921",
+          "shippingCompanyName": "GOFO FRANCE",
+          "shipLogisticsType": "002400",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "999285591",
+          "shippingCompanyName": "GLS Romania",
+          "shipLogisticsType": "Pick up",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "999369926",
+          "shippingCompanyName": "DPD (LT)",
+          "shipLogisticsType": "Courier Collection",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "232078569",
+          "shippingCompanyName": "Austrian Post",
+          "shipLogisticsType": "pick up",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "699272611",
+          "shippingCompanyName": "FedEx",
+          "shipLogisticsType": "FICP",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "209934439",
+          "shippingCompanyName": "speedy",
+          "shipLogisticsType": "Pick up",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "232078569",
+          "shippingCompanyName": "Austrian Post",
+          "shipLogisticsType": "drop off",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264853",
+          "shippingCompanyName": "DPD (DE)",
+          "shipLogisticsType": "DPD Classic",
+          "logisticsProviderLabelList": [
+            "INTERLINE_CHANNEL"
+          ]
+        },
+        {
+          "shipCompanyId": "547987123",
+          "shippingCompanyName": "GLS",
+          "shipLogisticsType": "Courier Collection",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "292893049",
+          "shippingCompanyName": "An Post",
+          "shipLogisticsType": "PUDO DropOff",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265110",
+          "shippingCompanyName": "DPD (PL)",
+          "shipLogisticsType": "Courier Collection",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "999317921",
+          "shippingCompanyName": "GOFO FRANCE",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264991",
+          "shippingCompanyName": "SEUR",
+          "shipLogisticsType": "Seur Classic Europe",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "193647644",
+          "shippingCompanyName": "Chronopost",
+          "shipLogisticsType": "CHRONO 18H collection in the warehouses",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265218",
+          "shippingCompanyName": "DHL Parcel (PL)",
+          "shipLogisticsType": "Courier Collection",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "379877347",
+          "shippingCompanyName": "Colis Prive",
+          "shipLogisticsType": "Pickup By Maersk",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "209334439",
+          "shippingCompanyName": "PPL",
+          "shipLogisticsType": "Home Delivery",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "571132179",
+          "shippingCompanyName": "La Poste",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "198247895",
+          "shippingCompanyName": "colissimo",
+          "shipLogisticsType": "Standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "198247895",
+          "shippingCompanyName": "colissimo",
+          "shipLogisticsType": "Colissimo France Collect to delivery",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998264724",
+          "shippingCompanyName": "Packeta",
+          "shipLogisticsType": "Dropoff HD",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "314439762",
+          "shippingCompanyName": "UPS",
+          "shipLogisticsType": "STANDARD",
+          "logisticsProviderLabelList": []
+        }
+      ]
+    },
+    {
+      "siteCode": "JP",
+      "regionId": "100",
+      "services": [
+        {
+          "shipCompanyId": "738492839",
+          "shippingCompanyName": "Sagawa",
+          "shipLogisticsType": "standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "288882234",
+          "shippingCompanyName": "Yamato",
+          "shipLogisticsType": "Nekopos",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "998265184",
+          "shippingCompanyName": "ESPOIRER",
+          "shipLogisticsType": "standard",
+          "logisticsProviderLabelList": []
+        },
+        {
+          "shipCompanyId": "288882234",
+          "shippingCompanyName": "Yamato",
+          "shipLogisticsType": "standard",
+          "logisticsProviderLabelList": []
+        }
+      ]
+    }
+  ]
+}

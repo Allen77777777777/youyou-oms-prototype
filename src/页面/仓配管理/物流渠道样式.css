@@ -5,6 +5,7 @@
 .渠道分类 :deep(.el-tabs__item) { height:47px; font-size:13px; padding:0 22px; }
 .渠道分类 :deep(.el-tabs__item small) { font-size:10px; margin-left:7px; color:#9ba4b0; background:#f3f4f6; border-radius:2px; padding:1px 4px; }
 .渠道分类 :deep(.el-tabs__content) { display:none; }
+.平台物流子页签 :deep(.el-tabs__item) { height:39px; font-size:12px; padding:0 17px; }
 .渠道工作区 { display:flex; flex:1; min-height:0; min-width:0; }
 .渠道导航 { width:204px; flex:0 0 204px; border-right:1px solid var(--yy-border); padding:16px 10px; overflow-y:auto; background:#fcfdff; }
 .导航标题 { display:flex; align-items:center; gap:7px; padding:0 3px; margin-bottom:16px; color:var(--yy-text-heading); }
@@ -63,6 +64,12 @@
 .渠道表单分区 h3 { display:flex; align-items:center; flex-wrap:wrap; gap:12px; border-left:3px solid #409eff; padding-left:9px; font-size:14px; line-height:17px; margin:0 0 19px; color:var(--yy-text-heading); font-weight:600; }
 .渠道表单分区 h3 span { font-size:12px; font-weight:normal; color:#8a94a2; }
 .渠道表单三列 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); column-gap:24px; padding-left:12px; }
+.渠道详情网格 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px 22px; margin:0; border:1px solid #e5eaf1; border-radius:6px; padding:18px 20px; }
+.渠道详情网格 dt { color:#67768b; font-size:12px; line-height:20px; }
+.渠道详情网格 dd { margin:4px 0 0; color:var(--yy-text-heading); font-size:14px; line-height:22px; overflow-wrap:anywhere; }
+.渠道详情底板 { background:#f8fafc; }
+@media (max-width:720px) { .渠道详情网格 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:460px) { .渠道详情网格 { grid-template-columns:minmax(0,1fr); } }
 .渠道跨两列 { grid-column:span 2; }
 .渠道跨三列 { grid-column:span 3; }
 .渠道编辑表单 :deep(.el-form-item) { margin-bottom:17px; min-width:0; }
@@ -75,6 +82,11 @@
 .渠道数值范围 > span { flex-shrink:0; color:#9099a6; }
 .渠道面单设置 { padding-left:12px; }
 .渠道面单设置 p,.渠道辅助说明 { font-size:12px; color:#8a94a2; line-height:1.8; margin:8px 0 0; }
+.面单模式选择 { display:flex; align-items:center; gap:8px 20px; flex-wrap:wrap; min-height:32px; }
+.平台渠道选择 { max-width:720px; margin-top:10px; margin-bottom:0; }
+.平台渠道选择 .el-select { width:100%; }
+.已选平台渠道 { display:grid; gap:4px; margin:0; padding:0; list-style:none; line-height:1.6; }
+.已选平台渠道 li { padding:4px 10px; border:1px solid #e7edf5; border-radius:4px; }
 .渠道标发说明 { margin:0 0 12px 12px; padding:10px 12px; border:1px solid #d9e9ff; border-radius:4px; background:#f4f8ff; color:#536b8a; font-size:12px; line-height:1.7; }
 .渠道标发表 { margin-left:12px; width:calc(100% - 12px); font-size:12px; --el-table-header-bg-color:#f7f9fc; --el-table-header-text-color:var(--yy-text-heading); }
 .渠道标发表 :deep(.el-table__cell) { padding:9px 0; }

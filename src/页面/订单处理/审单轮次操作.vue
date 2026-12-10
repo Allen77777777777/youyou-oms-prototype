@@ -6,14 +6,16 @@ import { 订单处理标注 } from './订单处理原型标注'
 import { 展示处理原因 } from './处理提示展示'
 import { 共享订单 } from './演示会话'
 import { 是未匹配审单异常 } from '../全渠道订单/类型'
+import { 是Temu沙盒订单 } from './展示工具'
 
 const emit = defineEmits<{ executed: [] }>()
 const 结果打开 = ref(false)
 const 查看轮次 = shallowRef(最近审单轮次.value)
 const 结果分类 = ['人工截留', '审核通过', '未匹配转异常', '发货条件拦截', '跳过'] as const
 const 结果颜色 = { 人工截留: 'warning', 审核通过: 'success', 未匹配转异常: 'danger', 发货条件拦截: 'warning', 跳过: 'info' } as const
-const 待审数 = computed(() => 共享订单.value.filter(订单 => 订单.fulfillmentMode === '自配送' && 订单.processingStatus === '待审核').length)
-const 未匹配数 = computed(() => 共享订单.value.filter(是未匹配审单异常).length)
+const 演示订单 = computed(() => 共享订单.value.filter(订单 => !是Temu沙盒订单(订单)))
+const 待审数 = computed(() => 演示订单.value.filter(订单 => 订单.fulfillmentMode === '自配送' && 订单.processingStatus === '待审核').length)
+const 未匹配数 = computed(() => 演示订单.value.filter(是未匹配审单异常).length)
 function 查看结果() {
   查看轮次.value = 最近审单轮次.value
   结果打开.value = true
@@ -28,7 +30,7 @@ function 执行规则() {
 <template>
   <div class="审单入口" v-prototype="订单处理标注.执行审单规则">
     <span class="执行范围">待审核 {{ 待审数 }} 单 · 未匹配异常 {{ 未匹配数 }} 单</span>
-    <ElTooltip content="检查全部待审核及未匹配审单规则的异常订单，不受当前队列、筛选或分页限制。按最新规则匹配，强制人工及其他异常阻断仍跳过。手动执行不受自动重跑上限限制，不占次数或重置期限。" placement="top">
+    <ElTooltip content="检查待审核及未匹配审单规则的异常演示订单，范围覆盖各队列和分页。按最新规则匹配，强制人工及其他异常阻断仍跳过。手动执行保留自动重跑次数和期限。" placement="top">
       <ElButton plain type="primary" @click="执行规则">执行审单规则</ElButton>
     </ElTooltip>
     <ElButton v-if="最近审单轮次" link type="primary" @click="查看结果">最近执行结果</ElButton>

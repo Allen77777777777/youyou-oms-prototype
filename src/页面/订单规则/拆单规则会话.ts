@@ -1,11 +1,12 @@
 import { ref } from 'vue'
-import type { 全渠道订单, 人工发货方案, 规则拆单候选, 订单路由 } from '../全渠道订单/类型'
+import type { 全渠道订单, 人工发货方案, 规则拆单候选 } from '../全渠道订单/类型'
 import { 共享订单, 当前版本, 人工发货上下文, 操作核查证据, 记录操作 } from '../订单处理/演示会话'
 import { 人工发货操作阻断原因, 保存人工发货方案, 校验人工发货方案, 发货执行安全阻断原因 } from '../订单处理/拆合发货模型'
 import { 关联演示数据 } from '../订单处理/库存关联模型'
 import { 渠道会话 } from '../仓配管理/仓配会话'
 import { 共享规则 } from './演示会话'
 import { 校验规则配置, 试算规则, type 订单规则 } from './规则逻辑'
+import { 构建分仓订单路由 } from './规则路由'
 import { 拆单条件匹配 } from './拆单条件评估'
 import { 计算拆单, type 拆单计算资料, type 拆单计算结果 } from './拆单规则模型'
 import { 创建拆单演示订单, 创建拆单演示规则, 创建拆单演示资料 } from './拆单演示资料'
@@ -216,8 +217,7 @@ export function 执行拆单后分仓(orderNo: string, expectedId: string): { �
     const uncertain = result.trace.slice(0, firstIndex + 1).find(row => row.rule.enabled && (row.pending || 校验规则配置(row.rule, 共享规则.value, 渠道会话.value)))
     if (uncertain) return { 成功: false, 信息: `包裹 ${index + 1}：分仓规则「${uncertain.rule.name}」条件或配置待核实，未继续匹配低优先级规则` }
     if (!result.hit || !result.route || result.gates.length) return { 成功: false, 信息: `包裹 ${index + 1}：${result.gates.join('；') || '未匹配到可用的分仓规则，请完善分仓规则后重试'}` }
-    const channel = result.route
-    const route: 订单路由 = { warehouse: channel.warehouse, warehouseProvider: channel.provider, warehouseAccount: channel.account, shippingChannel: channel.name, shippingChannelCode: channel.code, shippingChannelId: channel.id, labelMode: '仓配一体' }
+    const route = 构建分仓订单路由(result.route)
     packages.push({ key: parcel.key, items: 克隆(parcel.items), route })
     routeEvidence.push(`包裹${index + 1}：${result.hit.name} V${result.hit.version} → ${route.warehouse}／${route.shippingChannel}`)
   }

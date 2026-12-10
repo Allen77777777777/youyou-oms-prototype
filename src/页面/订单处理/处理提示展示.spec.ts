@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { 全渠道订单模拟数据 } from '../全渠道订单/模拟数据'
 import { 获取处理建议, 展示处理原因, 获取仓库结束提示 } from './处理提示展示'
-import { 共享订单, 仓库执行记录, 审核阻断原因, 执行演示审核, 当前版本, 订单版本 } from './演示会话'
+import { 共享订单, 仓库执行记录, 审核阻断原因, 执行演示审核, 当前版本, 订单版本, 演示库存 } from './演示会话'
 import { 执行演示截单, 同步演示仓库状态, 仓单期望版本 } from './操作功能模型'
 import type { 作业行 } from './展示工具'
 
@@ -50,20 +50,23 @@ describe('处理提示保留阻断及源证据', () => {
   it('显示转换不改变审核拦截、存储原文、版本和数量', () => {
     const 备份 = JSON.stringify(共享订单.value)
     const 版本备份 = { ...订单版本.value }
+    const 库存备份 = { ...演示库存.value }
     try {
       const 订单 = 共享订单.value.find(项 => 项.systemOrderNo === 'OMS260912000001')!
-      订单.defaultRoute!.labelMode = '仓配分离'
-      const 原因 = 审核阻断原因(订单)
-      expect(原因).toContain('仓配分离的一期交付范围待确认')
+      演示库存.value[订单.systemOrderNo] = '结果未知'
+      const 原因 = '中台库存结果未知；本轮不允许审核通过'
+      expect(审核阻断原因(订单, 演示库存.value[订单.systemOrderNo])).toContain(原因)
       const 结果 = 执行演示审核(订单.systemOrderNo, 当前版本(订单.systemOrderNo))
       const 执行后 = JSON.stringify(订单)
-      展示处理原因(结果.信息)
+      const 执行版本 = 当前版本(订单.systemOrderNo)
+      expect(展示处理原因(结果.信息)).toContain('结果未知；不能通过审核')
       expect(JSON.stringify(订单)).toBe(执行后)
+      expect(当前版本(订单.systemOrderNo)).toBe(执行版本)
       expect(结果.成功).toBe(false)
       expect(订单.processingStatus).toBe('待审核')
       expect(订单.fulfillmentOrders).toHaveLength(0)
-      expect(订单.reviews[订单.reviews.length - 1]!.decisionNote).toBe('审核未通过：仓配分离的一期交付范围待确认。订单保留待审核。')
-    } finally { 共享订单.value = JSON.parse(备份); 订单版本.value = 版本备份 }
+      expect(订单.reviews[订单.reviews.length - 1]!.decisionNote).toBe(`审核未通过：${原因}。订单保留待审核。`)
+    } finally { 共享订单.value = JSON.parse(备份); 订单版本.value = 版本备份; 演示库存.value = 库存备份 }
   })
 })
 

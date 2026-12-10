@@ -149,7 +149,7 @@ export function 创建出库工作台样例(): 仓配单据[] {
   const accounts = ['北美主体', '北美主体', '欧洲主体', '欧洲主体', '澳洲主体'], channels = ['USPS Ground Advantage', 'FedEx Home Delivery', 'DHL Paket', 'Royal Mail Tracked 48', 'Australia Post Standard']
   const countries = ['美国 US', '美国 US', '德国 DE', '英国 GB', '澳大利亚 AU'], platforms = ['eBay', 'Temu', 'Mercado Libre', 'Coupang', 'OZON', 'TikTok Shop', 'Rakuten']
   const goods = [{ sku: 'YY-CA-1048-US', wh: 'WH-CA-1048', name: '汽车空气滤芯' }, { sku: 'YY-DH-2006-US', wh: 'WH-DH-2006', name: '车门把手组件' }, { sku: 'YY-BP-8821-EU', wh: 'WH-BP-8821', name: '刹车片套装' }, { sku: 'YY-WP-3066-UK', wh: 'WH-WP-3066', name: '雨刷器组件' }]
-  return 创建仓配样例('仓库').map((row, i) => {
+  return 创建仓配样例().map((row, i) => {
     const p = i % 5, suffix = String(i + 1).padStart(4, '0'), g = goods[i % goods.length]!
     const time = `2026-10-10 ${String(8 + i % 5).padStart(2, '0')}:${String(10 + i * 3).padStart(2, '0')}:00`
     Object.assign(row, { no: `CK261010${suffix}`, fulfillment: `LY261010${suffix}`, order: `OMS261010${suffix}`, provider: providers[p]!, warehouse: warehouses[p]!, account: `${providers[p]} · ${accounts[p]}`, channel: channels[p]!, channelCode: `WH-${p + 1}-STD`, platform: platforms[i % 7]!, sku: g.sku, goods: g.name, country: countries[p]!, externalNo: row.externalNo ? `${['WIN', 'GC', '4PX', 'XY', 'CKY'][p]}-261010-${suffix}` : '', tracking: row.tracking ? ['9400111899223000000001', '772800001234', '00340434161000001234', 'RN123456789GB', '33A1234567890'][p]! : '', createdAt: time, updatedAt: time })

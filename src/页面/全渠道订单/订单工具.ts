@@ -159,6 +159,11 @@ export function 获取OMS状态说明(订单: 全渠道订单): 状态说明 {
 
 export function 获取平台状态说明(订单: 全渠道订单): 状态说明 {
   if (是手工订单(订单)) return { text: '不适用', tone: 'neutral', helper: '手工创建，无平台订单状态' }
+  if (订单.prototypeSource === 'temuSandbox') return 获取Temu状态说明(订单.platformOrderStatus)
+  if (订单.platformCode === 'Temu' && 订单.temuShippingDemo) {
+    if (订单.platformOrderStatus === '4') return { text: '已发货', tone: 'success', helper: 'Temu 模拟父单状态 4。仓库接单和实际出库按仓库回执处理。' }
+    if (订单.platformOrderStatus === '2') return { text: '待发货', tone: 'info', helper: 'Temu 模拟父单状态 2' }
+  }
   if (订单.platformCode !== 'eBay') return {
     text: '状态映射待接入',
     tone: 'neutral',
@@ -179,6 +184,30 @@ export function 获取平台状态说明(订单: 全渠道订单): 状态说明 
     helper: '已接入平台返回了未登记枚举，需保留原值并核查',
     sourcePending: true,
   }
+}
+
+const Temu状态: Record<string, 状态说明> = {
+  '1': { text: '待确认', tone: 'warning' },
+  '2': { text: '待发货', tone: 'info' },
+  '3': { text: '已取消', tone: 'neutral' },
+  '4': { text: '已发货', tone: 'success' },
+  '5': { text: '已送达', tone: 'success' },
+  '41': { text: '部分发货', tone: 'info' },
+  '51': { text: '部分送达', tone: 'info' },
+}
+
+export function 获取Temu状态说明(原值?: string): 状态说明 {
+  if (!原值) return { text: '未返回', tone: 'neutral' }
+  const 状态 = Temu状态[原值]
+  return 状态 ? { ...状态, helper: `Temu 状态原码 ${原值}` }
+    : { text: `未知（${原值}）`, tone: 'warning', sourcePending: true }
+}
+
+export function 获取平台状态筛选值(订单: 全渠道订单): string | undefined {
+  if (是手工订单(订单)) return undefined
+  if (订单.prototypeSource === 'temuSandbox') return 订单.platformOrderStatus ? `Temu:${订单.platformOrderStatus}` : undefined
+  if (订单.platformCode === 'eBay') return 订单.platformOrderStatus
+  return '__NOT_INTEGRATED__'
 }
 
 export function 获取同步状态说明(状态?: 同步状态): 状态说明 {
@@ -248,7 +277,7 @@ export function 筛选全渠道订单(
     if (Array.isArray(条件.store) ? !命中多选(条件.store, 订单.storeId) : !命中多选(条件.store, 订单.storeName)) return false
     if (!命中多选(条件.processingStatus, 订单.processingStatus || '__EMPTY__')) return false
     if (!命中时间范围(订单[条件.dateType], 条件.dateRange)) return false
-    if (!命中多选(条件.platformStatus, 是手工订单(订单) ? undefined : 订单.platformCode === 'eBay' ? 订单.platformOrderStatus : '__NOT_INTEGRATED__')) return false
+    if (!命中多选(条件.platformStatus, 获取平台状态筛选值(订单))) return false
     if (!命中多选(条件.syncStatus, 订单.sync.status)) return false
     if (!命中多选(条件.countryCode, 订单.address.countryCode)) return false
     if ((条件.skuStatus.length || (商品字段 && 条件.keyword.trim())) && !订单.items.some(商品 => 命中多选(条件.skuStatus, 商品.skuResolutionStatus)

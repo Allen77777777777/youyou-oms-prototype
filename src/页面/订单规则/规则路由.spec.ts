@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { 创建规则样例, 校验规则配置, 试算规则 } from './规则逻辑'
 import { 全渠道订单模拟数据 } from '../全渠道订单/模拟数据'
-import { 创建规则渠道样例, 读取分仓路由, 校验分仓路由, 初始化分仓策略, 读取分仓策略, 校验分仓策略, 检查分仓剩余库存, 格式化分仓策略 } from './规则路由'
+import { Temu仓配分离试点 } from '../仓配管理/Temu仓配分离配置'
+import { 更新渠道面单设置 } from '../仓配管理/物流渠道配置'
+import { 创建规则渠道样例, 读取分仓路由, 校验分仓路由, 初始化分仓策略, 读取分仓策略, 校验分仓策略, 检查分仓剩余库存, 格式化分仓策略, 读取分仓候选, 构建分仓订单路由 } from './规则路由'
 
 describe('分仓规则的仓库与物流渠道身份', () => {
   it('两条原有分仓样例绑定既有联动渠道，保留四规则身份与顺序', () => {
@@ -35,16 +37,55 @@ describe('分仓规则的仓库与物流渠道身份', () => {
     expect(读取分仓路由(规则, 渠道)).toBeUndefined()
   })
 
-  it('停用、非仓库回传或重复渠道身份不返回可用路由', () => {
+  it('停用、未关联面单渠道或重复渠道身份不返回可用路由', () => {
     const 规则 = 创建规则样例()[1]!, 渠道 = 创建规则渠道样例(), 项 = 渠道.find(项 => 项.id === 规则.routeAction!.channelId)!
     项.enabled = false
     expect(校验分仓路由(规则, 渠道)).toContain('已停用')
     expect(读取分仓路由(规则, 渠道)).toBeUndefined()
     项.enabled = true; 项.labelMode = '仓配分离'
-    expect(校验分仓路由(规则, 渠道)).toContain('仓库回传')
+    expect(校验分仓路由(规则, 渠道)).toContain('没有可用的关联面单渠道')
     项.labelMode = '仓库回传'; 渠道.push({ ...项 })
     expect(校验分仓路由(规则, 渠道)).toContain('身份不唯一')
     expect(读取分仓路由(规则, 渠道)).toBeUndefined()
+  })
+
+  it('基础和库龄分仓保留仓配分离的面单选择，比价保持仓库供单', () => {
+    const 规则 = 创建规则样例()[1]!, 渠道 = 创建规则渠道样例()
+    const 仓渠道 = 渠道.find(项 => 项.id === 规则.routeAction!.channelId)!
+    const { serviceId, siteCode } = Temu仓配分离试点
+    更新渠道面单设置(仓渠道, true, [{ serviceId, siteCode }])
+    expect(构建分仓订单路由(读取分仓路由(规则, 渠道)!)).toMatchObject({ labelMode: '仓配分离' })
+    expect(读取分仓路由(规则, 渠道)?.labelChannelId).toBeUndefined()
+    规则.routeAction!.labelChannelId = serviceId
+    expect(构建分仓订单路由(读取分仓路由(规则, 渠道)!)).toMatchObject({ labelMode: '仓配分离', labelChannelId: serviceId })
+
+    规则.warehouseAction = { mode: 'age', checkRemainingStock: false, ageRoutes: [{ ...规则.routeAction! }] }
+    expect(读取分仓候选(规则, 渠道)[0]?.labelChannelId).toBe(serviceId)
+    规则.warehouseAction.ageRoutes![0]!.labelChannelId = 'unlinked-service'
+    expect(校验分仓路由(规则, 渠道)).toContain('未关联该物流渠道')
+    规则.warehouseAction = { mode: 'price', checkRemainingStock: false, priceRoutes: [{ ...规则.routeAction! }] }
+    expect(校验分仓路由(规则, 渠道)).toContain('比价分仓仅支持仓库回传面单')
+  })
+
+  it('分仓匹配按实际订单重验指定面单渠道，有效时才给出该路由', () => {
+    const 规则 = 创建规则样例()[1]!, 渠道 = 创建规则渠道样例()
+    const 仓渠道 = 渠道.find(项 => 项.id === 规则.routeAction!.channelId)!
+    const { serviceId, siteCode } = Temu仓配分离试点
+    更新渠道面单设置(仓渠道, true, [{ serviceId, siteCode }])
+    规则.routeAction!.labelChannelId = serviceId
+    规则.conditions = [{ field: 'platformCode', operator: '等于', value: 'Temu' }]
+    const 订单 = { ...structuredClone(全渠道订单模拟数据[0]!), platformCode: 'Temu' as const, processingStatus: '待审核' as const, fulfillmentMode: '自配送' as const }
+    const 可用 = 试算规则([规则], 订单, '分仓规则', 渠道, [], [], undefined, undefined, (实单, 路由) => {
+      expect(实单).toBe(订单)
+      expect(路由.labelChannelId).toBe(serviceId)
+      return [{ id: serviceId, name: '订单可用渠道', type: '平台物流', siteCode }]
+    })
+    expect(可用.gates).toEqual([])
+    expect(可用.route?.labelChannelId).toBe(serviceId)
+
+    const 不可用 = 试算规则([规则], 订单, '分仓规则', 渠道, [], [], undefined, undefined, () => [{ id: 'another', name: '其他服务', type: '平台物流', siteCode }])
+    expect(不可用.route).toBeUndefined()
+    expect(不可用.gates).toContain('分仓路由：指定面单渠道不适用于当前订单，请核对后重新选择')
   })
 
   it('读取只返回隔离副本，不改变源配置且不随后续编辑变化', () => {

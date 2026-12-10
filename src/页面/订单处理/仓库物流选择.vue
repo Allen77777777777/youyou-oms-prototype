@@ -5,7 +5,7 @@ import type { 订单路由 } from '../全渠道订单/类型'
 import { 路由仓库键 } from './仓库物流选择模型'
 import { 关联原型标注 } from './关联原型标注'
 
-const props = defineProps<{ routes: readonly 订单路由[]; warehouse: string; channel: string }>()
+const props = defineProps<{ routes: readonly 订单路由[]; warehouse: string; channel: string; showRouteMode?: boolean }>()
 const emit = defineEmits<{ 'update:warehouse': [value: string]; 'update:channel': [value: string] }>()
 const 服务商 = ref('')
 const 账号 = ref('')
@@ -36,7 +36,7 @@ function 选择账号(value: string) { 账号.value = value; emit('update:wareho
     </ElFormItem>
     <ElFormItem v-prototype="关联原型标注.渠道" label="物流渠道" required>
       <ElSelect :model-value="channel" :disabled="!warehouse" :placeholder="warehouse ? '请选择物流渠道' : '请先选择发货仓库'" aria-label="物流渠道" no-data-text="该仓库暂无可选物流渠道" @update:model-value="emit('update:channel', $event)">
-        <ElOption v-for="route in 渠道选项" :key="route.shippingChannelCode" :value="route.shippingChannelCode" :label="route.shippingChannel" />
+        <ElOption v-for="route in 渠道选项" :key="route.shippingChannelCode" :value="route.shippingChannelCode" :label="showRouteMode ? `${route.shippingChannel} · ${route.labelMode}` : route.shippingChannel" />
       </ElSelect>
     </ElFormItem>
   </div>
