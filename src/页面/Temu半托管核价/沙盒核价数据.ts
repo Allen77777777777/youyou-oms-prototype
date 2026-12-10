@@ -2,7 +2,7 @@ import { authorizedStores } from '../Temu店铺授权/授权模型'
 import { getSalesSite, type SalesSiteCode } from '../Temu店铺授权/销售站点'
 import { getProductKey, productRows, type ProductRow } from '../Temu在线商品/在线商品模型'
 
-export type 核价币种 = 'USD' | 'EUR' | 'CAD'
+export type 核价币种 = string
 export type 核价状态 = 0 | 1 | 2 | 3 | 4 | 5
 export const 核价状态标签: Record<核价状态, string> = {
   0: '待核价',
@@ -27,7 +27,7 @@ export interface 核价单 {
   orderId: string
   shopId: string
   shopName: string
-  siteCode: SalesSiteCode
+  siteCode: string
   siteName: string
   siteIds?: readonly number[]
   siteNameList?: readonly string[]
@@ -36,13 +36,15 @@ export interface 核价单 {
   catalogProduct?: ProductRow
   status: 核价状态
   canBargain: boolean
-  originalAmountMinor: number
-  originalCurrency: 核价币种
+  originalAmountMinor: number | null
+  originalCurrency: 核价币种 | null
   suggestedAmountMinor: number | null
   suggestedCurrency: 核价币种 | null
   skuLines: 核价SKU[]
-  /** 原型本地读取或操作时间。 */
   updatedAt: string
+  version?: string
+  allowConfirm?: boolean
+  allowRequote?: boolean
 }
 
 export type 核价动作 =
@@ -198,26 +200,38 @@ function 是有效核价金额(value: unknown): value is number {
 
 export function 格式化核价金额(amountMinor: number | null, currency: 核价币种 | null): string {
   if (amountMinor === null || currency === null || !Number.isSafeInteger(amountMinor)) return '—'
-  const digits = String(Math.abs(amountMinor)).padStart(3, '0')
+  const precision = 核价币种小数位(currency)
+  if (precision === null) return '—'
+  const digits = String(Math.abs(amountMinor)).padStart(precision + 1, '0')
   const sign = amountMinor < 0 ? '-' : ''
-  return `${currency} ${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`
+  const amount = precision ? `${digits.slice(0, -precision)}.${digits.slice(-precision)}` : digits
+  return `${currency} ${sign}${amount}`
 }
 
-// 样例中的币种均保留两位小数。从文本直接得到整数金额，避免浮点乘法。
-export function 解析核价金额(input: string, _currency: 核价币种): number | null {
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(input.trim())
-  if (!match) return null
-  const amountMinor = Number(`${match[1]}${(match[2] ?? '').padEnd(2, '0')}`)
+export function 核价币种小数位(currency: 核价币种 | null): number | null {
+  if (!currency || !/^[A-Z]{3}$/.test(currency)) return null
+  return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? null
+}
+
+// 从文本直接得到整数金额，避免浮点乘法。
+export function 解析核价金额(input: string, currency: 核价币种 | null): number | null {
+  const precision = 核价币种小数位(currency)
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(input.trim())
+  if (precision === null || !match || (match[2]?.length ?? 0) > precision) return null
+  const amountMinor = Number(`${match[1]}${(match[2] ?? '').padEnd(precision, '0')}`)
   return 是有效核价金额(amountMinor) ? amountMinor : null
 }
 
 export function 核价操作限制(order: 核价单, type: 核价动作['type']): string | null {
   if (order.status !== 1) return '仅待供应商确认的核价单可提交。'
   if (!order.skuLines.length) return '核价单缺少货品 SKU 明细。'
+  if (type === 'confirm' && order.allowConfirm === false) return '店铺尚未启用接受建议价。'
   if (type === 'confirm' && (!是有效核价金额(order.suggestedAmountMinor) || !order.suggestedCurrency)) {
     return '核价单缺少有效的建议价。'
   }
   if (type === 'requote' && !order.canBargain) return '该核价单当前不可重新报价。'
+  if (type === 'requote' && order.allowRequote === false) return '店铺尚未启用重新报价。'
+  if (type === 'requote' && 核价币种小数位(order.originalCurrency) === null) return '核价单缺少有效的原申报价币种。'
   return null
 }
 
