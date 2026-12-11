@@ -1,4 +1,4 @@
-import { returnSession } from '../eBay退换货申请/数据'
+import { createReturnData, returnSession } from '../eBay退换货申请/数据'
 import { initializeReturnDemoContext } from '../eBay退换货申请/关联资料'
 import { resolveReturnItem, resolveReturnOrder } from '../eBay退换货申请/关联导航'
 import { 创建手工订单草稿, 手工订单路由 } from '../手工订单/模型'
@@ -6,11 +6,33 @@ import { 共享订单 } from '../订单处理/演示会话'
 import { 路由仓库键 } from '../订单处理/仓库物流选择模型'
 import { afterSaleActors, afterSaleRecords, createAfterSale, createPlatformAfterSale, updateAfterSaleResult, type AfterSaleInput, type AfterSaleKind, type AfterSaleRecord } from './会话'
 import { reconcileReturnBuyerReplies } from '../eBay退换货申请/售后回执归属'
+import { createReturnRegistrationDemoRows } from './退货登记演示资料'
+import { syncReturnRegistration } from './退货登记'
 
 function dateHistoricalSample(record: AfterSaleRecord, at: string) {
   const day = new Date(new Date(at).valueOf() + 8 * 3600_000).toISOString().slice(0, 10).replace(/-/g, '')
   record.createdAt = at
   record.no = record.no.replace(/^SH-\d{8}-/, `SH-${day}-`)
+}
+
+export function initializeReturnRegistrationHistory() {
+  const base = createReturnData()[0]
+  if (!base) return
+  for (const sample of createReturnRegistrationDemoRows(base, true)) {
+    const matches = returnSession.records.filter(row => row.id === sample.id && row.shopId === sample.shopId)
+    if (!matches.length) returnSession.records.push(sample)
+    const source = matches.length === 1 ? matches[0]! : sample
+    if (matches.length > 1 || !source.detail) continue
+    const requestId = `seed-return-registration:${source.id}`
+    if (afterSaleRecords.value.some(record => record.requestId === requestId && record.shopId === source.shopId)) continue
+    const created = createAfterSale({ requestId, kind: '退货', actionLabel: '接受退货 · 买家寄回', shopId: source.shopId, shopName: source.shopName,
+      returnId: source.id, orderNo: source.orderNo, items: [{ lineId: JSON.stringify([source.detail.itemId, source.detail.transactionId]), sku: source.sku, title: source.title, quantity: 1, reason: '无理由退货' }] }, afterSaleActors[0])
+    if (!created.record || created.reused) continue
+    dateHistoricalSample(created.record, '2026-12-11T02:00:00Z')
+    created.record.approvedReturnQty = 1
+    updateAfterSaleResult(created.record.no, '已确认退货安排')
+    syncReturnRegistration(created.record, source)
+  }
 }
 
 /** 同一申请可以有多份独立处置。初始化仅载入已发生的虚构样例。 */

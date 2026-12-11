@@ -1,5 +1,7 @@
 import { 共享订单 } from '../订单处理/演示会话'
 import { afterSaleRecords, createAfterSale, createPlatformAfterSale, updateAfterSaleResult, validateAfterSale, type AfterSaleInput } from '../售后单管理/会话'
+import { afterSaleSourceKind } from '../售后单管理/来源身份'
+import { syncReturnRegistration } from '../售后单管理/退货登记'
 import { resolveReturnItem, resolveReturnOrder } from './关联导航'
 import { formatMinor, parseMoney, type PreparedReturnAction, type ReturnAction, type ReturnActionDraft, type ReturnMoney } from './接口契约'
 import { captureReturnHandlers } from './处理人'
@@ -203,5 +205,11 @@ export function syncReturnWithSales(row: ReturnRecord, now = new Date().toISOStr
     if (matched) recordFunds(row, matched.no)
   }
   reconcileReturnRefundEvidence(row)
+  for (const record of afterSaleRecords.value) {
+    if (record.kind === '退货' && afterSaleSourceKind(record) === 'RETURN' &&
+        record.shopId === row.shopId && record.returnId === row.id && record.orderNo === row.orderNo) {
+      syncReturnRegistration(record, row)
+    }
+  }
   return result
 }

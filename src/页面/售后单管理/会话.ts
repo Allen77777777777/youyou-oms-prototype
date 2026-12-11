@@ -13,6 +13,7 @@ import { returnPlatformPresentation } from '../eBay退换货申请/模型'
 import { resolveAfterSaleSource } from './来源关联'
 import { resolveMailAfterSaleSource, resolveMailReshipGoods } from '../eBay站内信/重发来源'
 import { mailOperationReason } from '../eBay站内信/权限与协作'
+import type { ReturnRegistration } from './退货登记'
 import type { DisputeRecord, InquiryRefund } from '../eBay纠纷/类型'
 import { afterSaleSourceId, afterSaleSourceKind, resolveInquiryAfterSaleContext, resolveInquiryAfterSaleSource,
   type AfterSaleOrigin, type AfterSaleSourceKind, type AfterSaleSourceLine, type InquiryAfterSaleOrigin } from './来源身份'
@@ -53,6 +54,7 @@ export interface AfterSaleRecord extends AfterSaleInput {
   actualAmount?: 金额
   /** 本次退货安排有独立平台确认后记录；免寄回为零。 */
   approvedReturnQty?: number
+  returnRegistration?: ReturnRegistration
   /** 单次售后关联的仓库实收行；本原型仅有来源明确的虚构只读样例。 */
   warehouseReceipts?: Array<{ receiptNo: string; warehouse: string; lineId: string; quantity: number }>
   manualOrderNo?: string

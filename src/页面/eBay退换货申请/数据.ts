@@ -4,6 +4,7 @@ import { syncReturnWithSales } from './售后联动'
 import { applyRmaGraphqlQuery } from './RMA授权'
 import { completeReturnFieldSamples } from './字段补齐样例'
 import { demoMailRecipient } from '../eBay站内信/申请收件身份'
+import { createReturnRegistrationDemoRows } from '../售后单管理/退货登记演示资料'
 import { initializeReturnHandlers } from './处理人'
 export const returnShops = [
   { value: 'shop-us', label: '演示店铺-US' }, { value: 'demo-outdoor-uk', label: '户外精选店 UK' },
@@ -128,6 +129,7 @@ export function createReturnData(): ReturnRecord[] {
   // 此样例额外提供新版接口的独立虚构资格；其他样例继续使用 Post-Order。
   const rmaDemo = records[9]!
   applyRmaGraphqlQuery(rmaDemo, { data: { orderReturn: { __typename: 'OrderReturn', returnId: rmaDemo.id, status: { code: 'OPEN' }, sellerAvailableActions: { respondByAction: { respondAction: { code: 'PROVIDE_RMA_NUMBER' } }, secondaryActions: [] }, returnFulfillment: { rmaDetails: [] } } } }, { shopId: rmaDemo.shopId, returnId: rmaDemo.id, marketplaceId: rmaDemo.marketplaceId!, enabled: true })
+  records.push(...createReturnRegistrationDemoRows(records[0]!))
   return records
 }
 export const returnSession = reactive({ records: createReturnData() })

@@ -38,6 +38,7 @@ const 已实现页面: Record<string, RouteRecordRaw['component']> = {
   'oms-ebay-cancellations': () => import('@/页面/eBay取消订单申请/eBay取消订单申请页面.vue'),
   'oms-ebay-returns': () => import('@/页面/eBay退换货申请/eBay退换货申请页面.vue'),
   'oms-ebay-after-sale-orders': () => import('@/页面/售后单管理/售后单管理页面.vue'),
+  'oms-ebay-return-address-mappings': () => import('@/页面/退货地址映射/退货地址映射页面.vue'),
   'oms-after-sale-statistics': () => import('@/页面/售后统计/售后统计页面.vue'),
   'oms-auto-service-rules': () => import('@/页面/自动客服规则/自动客服规则页面.vue'),
 }
@@ -49,7 +50,7 @@ const 页面路由: RouteRecordRaw[] = 获取全部页面菜单().map((菜单) =
   meta: {
     title: 菜单.标题,
     source: 菜单.来源,
-    rememberTabLocation: ['oms-ebay-disputes', 'oms-ebay-after-sale-orders'].includes(菜单.id),
+    rememberTabLocation: ['oms-ebay-disputes', 'oms-ebay-after-sale-orders', 'oms-ebay-return-address-mappings'].includes(菜单.id),
   },
 }))
 

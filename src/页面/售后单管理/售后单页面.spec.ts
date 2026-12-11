@@ -61,6 +61,13 @@ afterEach(() => {
 })
 
 describe('售后单管理联动', () => {
+  it('退货登记与海外仓状态均有独立的表头问号', () => {
+    for (const label of ['退货登记状态', '海外仓状态']) {
+      const button = wrapper.get(`th button[aria-label="${label}说明"]`)
+      expect(button.element.closest('th')?.textContent).toContain(label)
+    }
+  })
+
   it('站内信重发按消息编号查询，可回原买家消息，未获站内信读权的审核人仍可查看本单', async () => {
     const prior = recordOf('重发')
     const mailSale: AfterSaleRecord = { ...prior, no: 'SH-MAIL-UI', requestId: 'mail-ui-request',

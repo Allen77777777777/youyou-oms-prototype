@@ -23,7 +23,8 @@ import PlatformStatus from './平台状态资料.vue'
 import { afterSaleReasons, afterSaleReturnSummary, canViewAfterSale, recordsForReturn, validateAfterSale } from '../售后单管理/会话'
 import LinkedAfterSaleOrders from '../售后单管理/关联售后单.vue'
 import AfterSaleConfirmationSummary from '../售后单管理/确认摘要.vue'
-import { createCorrectedReturnSaleDraft, createReturnSaleDraft, isSaleAction, prepareDirectSale, retryReturnSale, submitReturnAndSale, syncReturnWithSales, validateSaleQuantity } from './售后联动'
+import { previewReturnRegistration } from '../售后单管理/退货登记'
+import { createCorrectedReturnSaleDraft, createReturnSaleDraft, isSaleAction, prepareDirectSale, retryReturnSale, returnSaleItem, submitReturnAndSale, syncReturnWithSales, validateSaleQuantity } from './售后联动'
 import ReturnSaleFields from './售后联填.vue'
 import ReshipForm from './重发办理.vue'
 import { activityNames, noLabelReasons, formatMinor, parseMoney, type ReturnAddress } from './接口契约'
@@ -79,6 +80,15 @@ const actionList = computed<WorkbenchAction[]>(() => {
 const permissionError = (row: ReturnRecord, _value: ReturnAction) => !canViewAfterSale(row) ? '当前人员没有该店铺的办理权限' : ''
 const blocked = (row: ReturnRecord, value: ReturnAction) => permissionError(row, value) || getReturnBlockedReason(row, value === 'approve' ? getReturnApprovalAction(row) : value, now.value)
 const requiresSale = computed(() => isSaleAction(action.value, actionDraft.value?.keepOriginalItem))
+const showReturnRegistration = computed(() => (action.value === 'approve' || action.value === 'offerReturn') && actionDraft.value?.keepOriginalItem === false)
+const registrationPreview = computed(() => {
+  if (!showReturnRegistration.value || !canViewAfterSale(active.value)) return
+  const items = view.preparedSale?.items ?? [{
+    ...returnSaleItem(active.value),
+    quantity: view.saleDraft?.quantity ?? active.value.quantity ?? 0,
+  }]
+  return previewReturnRegistration(active.value, items)
+})
 watch(requiresSale, () => {
   view.preparedSale = undefined
   prepared.value = null
@@ -222,7 +232,19 @@ const buyerPageActive = useBuyerPageActive()
               <p>{{ retryingOriginal ? '沿用原售后单和提交内容；如需改金额或资料，请选择更正后新办理。' : '按更正后的内容新建售后单，原失败单及提交记录保留。' }}</p>
             </div>
             <ReturnActionForm v-if="action && actionDraft" :row="active" :action="action" :draft="actionDraft" :error="actionError" @cancel="closeAction" @prepare="prepare">
-               <template #after-sale><ReturnSaleFields v-if="requiresSale && view.saleDraft" :row="active" :draft="view.saleDraft" :kind="action === 'partial' ? '部分退款' : '退货'" :has-error="!!actionError" :original-order="linkedOrder?.systemOrderNo" :refund-items="action === 'refund' ? actionDraft.refundItems : undefined" /></template>
+               <template #after-sale>
+                 <ReturnSaleFields v-if="requiresSale && view.saleDraft" :row="active" :draft="view.saleDraft" :kind="action === 'partial' ? '部分退款' : '退货'" :has-error="!!actionError" :original-order="linkedOrder?.systemOrderNo" :refund-items="action === 'refund' ? actionDraft.refundItems : undefined" />
+                 <section v-if="registrationPreview" class="registration-preview" aria-label="仓库退货登记预览">
+                   <h3>仓库退货登记</h3>
+                   <dl>
+                     <dt>退货仓库</dt><dd>{{ registrationPreview.warehouseName || '待核对' }}</dd>
+                     <dt v-if="registrationPreview.addressText">退货地址</dt><dd v-if="registrationPreview.addressText">{{ registrationPreview.addressText }}</dd>
+                     <dt>退货跟踪号</dt><dd><CopyNumber v-if="registrationPreview.trackingNumber" :value="registrationPreview.trackingNumber" label="退货跟踪号" /><span v-else>待取得</span></dd>
+                   </dl>
+                   <p v-if="registrationPreview.issue" class="registration-issue">{{ registrationPreview.issue }}</p>
+                   <p class="muted">办理后可在关联售后单补录资料或核查。</p>
+                 </section>
+               </template>
             </ReturnActionForm>
           </section>
 <p v-if="!action && !view.reshipOpen && !isEscalated(active) && !closed(active) && active.eligibilityKnown" class="operation-empty">选择上方操作，核对资料后办理。</p>
@@ -242,6 +264,15 @@ const buyerPageActive = useBuyerPageActive()
           :title="failedSale ? retryingOriginal ? `原请求重试 · 售后单 ${failedSale.no}` : '更正后新办理 · 创建新售后单' : '同时创建售后单 · 无需审核'"
           :kind="view.preparedSale.kind" :items="view.preparedSale.items" :note="view.preparedSale.note"
           :original-order="view.preparedSale.systemOrderNo" :previous-sale-no="failedSale && !retryingOriginal ? failedSale.no : undefined" />
+         <section v-if="registrationPreview" class="registration-preview" aria-label="本次仓库退货登记预览">
+           <h3>仓库退货登记</h3>
+           <p>{{ [registrationPreview.warehouseName || '退货仓库待核对', registrationPreview.trackingNumber || '待取得退货跟踪号'].join(' · ') }}</p>
+           <template v-if="registrationPreview.issue">
+             <p class="registration-issue">{{ registrationPreview.issue }}</p>
+             <p class="muted">可先提交本次 eBay 办理。</p>
+           </template>
+           <p v-else class="muted">eBay 确认买家需寄回且资料复验通过后，系统提交登记。</p>
+         </section>
         <p v-if="prepared.draft.text" class="confirm-message">{{ prepared.draft.text }}</p><ElAlert title="请核对本次提交内容。资格或来源金额变化后须重新确认；退款以平台资金结果为准。" type="info" :closable="false" />
       </div>
       <template #footer><ElButton @click="confirmation = false">返回修改</ElButton><ElButton type="primary" @click="submit">确认提交</ElButton></template>
@@ -249,6 +280,10 @@ const buyerPageActive = useBuyerPageActive()
 </section>
 </template>
 <style scoped>
+.registration-preview{min-width:0;margin:12px 0;padding:10px 12px;border:1px solid #e1e6ec;border-radius:4px;background:#f8fafc;font-size:12px;overflow-wrap:anywhere}
+.registration-preview h3{margin:0 0 8px;font-size:13px;color:var(--yy-text-heading)}
+.registration-preview dl{display:grid;grid-template-columns:76px minmax(0,1fr);gap:6px 8px;margin:0}
+.registration-preview dt{color:#64748b}.registration-preview dd{margin:0;white-space:pre-line}.registration-preview p{margin:6px 0 0;line-height:1.5}.registration-issue{color:#986618}
 .retry-choice{margin:0 0 12px;padding:10px;border:1px solid #e1e6ec;border-radius:4px;background:#f7f9fc}.retry-choice p{margin:7px 0 0;font-size:12px;line-height:1.6;color:#64748b}
 .application-order-context{margin-top:16px;padding-top:14px;border-top:1px solid #ebeef5;font-size:12px}
 .application-order-context h4{margin:0 0 12px;color:var(--yy-text-heading);font-size:12px}

@@ -146,6 +146,7 @@ const OMS菜单: 菜单节点 = {
         页面('oms-ebay-cancellations', '取消订单申请', '/oms/ebay-service/cancellations', 80, '用户规划', '已确认'),
         页面('oms-ebay-returns', '退货退款申请', '/oms/ebay-service/returns', 85, '用户规划', '已确认'),
         页面('oms-ebay-after-sale-orders', '售后单管理', '/oms/ebay-service/after-sale-orders', 87, '用户规划', '已确认'),
+        页面('oms-ebay-return-address-mappings', '退货地址映射', '/oms/ebay-service/return-address-mappings', 87.5, '用户规划', '已确认'),
         页面('oms-after-sale-statistics', '售后统计', '/oms/ebay-service/after-sale-statistics', 88, '用户规划', '已确认'),
         页面('oms-service-kpi', '客服KPI统计', '/oms/ebay-service/kpi', 90, '用户规划', '已确认'),
       ],

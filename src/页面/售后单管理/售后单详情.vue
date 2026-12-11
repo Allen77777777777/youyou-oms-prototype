@@ -22,6 +22,7 @@ import { activeAfterSaleActor, afterSaleFacts, afterSaleReturnSummary, canApprov
 import ReviewDialog from './重发审核.vue'
 import PlatformState from './平台售后状态.vue'
 import ReturnShipping from './退回物流.vue'
+import ReturnWarehouseRegistration from './仓库退货登记.vue'
 import { afterSaleAnnotation as annotation } from './标注'
 
 const props = withDefaults(defineProps<{ record: AfterSaleRecord; active?: boolean }>(), { active: true })
@@ -197,6 +198,7 @@ watch(permitted, value => { if (!value) confirming.value = false }, { flush: 'sy
       </ElTable>
     </section>
     <ReturnShipping v-if="isReturnSource" :row="linkedReturn" :issue="sourceResolution.issue" />
+    <ReturnWarehouseRegistration v-if="isReturnSource && isReturn && !linkedReturn?.detail?.contentOnHold" :record="record" :source="linkedReturn" :active="active" />
     <section v-if="isReship && record.approval === '已审核' && record.reshipDraft && !dispatchRestricted" class="detail-section">
       <h3>重发安排</h3>
       <dl class="facts">
