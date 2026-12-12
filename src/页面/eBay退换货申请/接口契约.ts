@@ -10,7 +10,7 @@ export interface ReturnMoney { value: string; currency: string; convertedFromVal
 export interface ReturnAddress { name: string; addressLine1: string; addressLine2?: string; city: string; stateOrProvince: string; postalCode: string; country: string }
 export interface ReturnAttachment { fileId: string; fileName: string; fileFormat: string; filePurpose: string; fileStatus: string; submitter: string; creationDate: string; secureUrl?: string; fileData?: string; resizedFileData?: string; previewUrl?: string; demo?: boolean }
 export interface ReturnScan { at: string; description: string; location: string; eventCode?: string; eventStatus?: string; eventCity?: string; eventPostalCode?: string; eventStateOrProvince?: string }
-export interface ReturnShipment { shipmentId: string; carrierEnum: string; carrierName: string; trackingNumber: string; deliveryStatus: string; actualShipDate: string | null; actualDeliveryDate: string | null; markAsReceived: boolean; originAddress: ReturnAddress | null; destinationAddress: ReturnAddress | null; labelFileId?: string; scans: ReturnScan[]; readStatus: 'success' | 'failed' | 'unknown'; carrierUsed?: string; minDeliveryEstimate?: string | null; maxDeliveryEstimate?: string | null; errorCode?: string; shippingMethod?: string; shippedBy?: string; labelDate?: string | null; labelAvailableUntilDate?: string; labelId?: string; labelPrintExpired?: boolean | null; labelVoidExpired?: boolean | null; active?: boolean | null; trackingRead?: ReturnReadResult; trackingStatus?: string; rawTracking?: Record<string, unknown> }
+export interface ReturnShipment { registrationConflict?: boolean; shipmentId: string; carrierEnum: string; carrierName: string; trackingNumber: string; deliveryStatus: string; actualShipDate: string | null; actualDeliveryDate: string | null; markAsReceived: boolean; originAddress: ReturnAddress | null; destinationAddress: ReturnAddress | null; labelFileId?: string; scans: ReturnScan[]; readStatus: 'success' | 'failed' | 'unknown'; carrierUsed?: string; minDeliveryEstimate?: string | null; maxDeliveryEstimate?: string | null; errorCode?: string; shippingMethod?: string; shippedBy?: string; labelDate?: string | null; labelAvailableUntilDate?: string; labelId?: string; labelPrintExpired?: boolean | null; labelVoidExpired?: boolean | null; active?: boolean | null; trackingRead?: ReturnReadResult; trackingStatus?: string; rawTracking?: Record<string, unknown> }
 export interface ReturnRefundItem {
   refundFeeType: string; label: string; currency: string; estimated: string; optional: boolean
   min: string | null; max: string | null; minCurrency?: string; maxCurrency?: string
@@ -225,12 +225,20 @@ export function parseReturnFull(payload: unknown) {
     }
   }
   const shipmentValues = [...array(shipmentInfo.allShipmentTrackings), ...(shipmentInfo.shipmentTracking ? [shipmentInfo.shipmentTracking] : [])]
-  const shipments: ReturnShipment[] = [], seen = new Set<string>()
+  const shipments: ReturnShipment[] = [], seen = new Map<string, ReturnShipment>()
+  // 两个 FULL 来源可重复描述同一运单。保留原物流展示粒度，推仓前另核实面单有效性、去向和运输事实。
+  const registrationFacts = (s: ReturnShipment) => JSON.stringify([s.active, s.labelId, s.originAddress, s.destinationAddress,
+    s.deliveryStatus, s.actualShipDate, s.actualDeliveryDate, s.markAsReceived])
   for (const raw of shipmentValues) {
     const value = readShipment(raw), key = JSON.stringify([value.shipmentId, value.trackingNumber, value.carrierUsed || value.carrierEnum])
     // 空身份不合并；不能因三项均空就丢失后续来源行。
-    if ((value.shipmentId || value.trackingNumber) && seen.has(key)) continue
-    seen.add(key); shipments.push(value)
+    const previous = value.shipmentId || value.trackingNumber ? seen.get(key) : undefined
+    if (previous) {
+      if (registrationFacts(previous) !== registrationFacts(value)) previous.registrationConflict = true
+      continue
+    }
+    seen.set(key, value)
+    shipments.push(value)
   }
   const actualTotal = readMoney(actualRefund.totalAmount), actualLines = array(actualRefund.itemizedRefundDetail)
   const actualItems: Array<{ refundFeeType: string; amount: ReturnMoney }> = [], integrityIssues: string[] = []

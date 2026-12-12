@@ -18,7 +18,7 @@ import { refreshAfterSaleResult } from './来源与核查'
 import { afterSaleResultPresentation, inquiryRefundConflictMessage, resolveAfterSaleReshipOrder } from './办理结果'
 import { afterSaleDisplayItems } from './商品展示'
 import { afterSaleFailureSummary } from './失败原因'
-import { activeAfterSaleActor, afterSaleFacts, afterSaleReturnSummary, canApproveReship, canViewAfterSale, hasInquiryRefundConflict, recordsForSource, type AfterSaleRecord } from './会话'
+import { activeAfterSaleActor, afterSaleFacts, afterSaleReturnSummary, canApproveReship, canViewAfterSale, hasInquiryRefundConflict, recordsForSource, warehouseReceiptKey, type AfterSaleRecord } from './会话'
 import ReviewDialog from './重发审核.vue'
 import PlatformState from './平台售后状态.vue'
 import ReturnShipping from './退回物流.vue'
@@ -39,7 +39,7 @@ const displayItems = computed(() => afterSaleDisplayItems(props.record))
 const failureSummary = computed(() => afterSaleFailureSummary(props.record))
 const receipts = computed(() => {
   if (facts.value.receivedQty == null) return []
-  return [...new Map(props.record.warehouseReceipts?.map(line => [JSON.stringify([line.warehouse, line.receiptNo, line.lineId]), line])).values()]
+  return [...new Map(props.record.warehouseReceipts?.map(line => [warehouseReceiptKey(line), line])).values()]
 })
 const permitted = computed(() => canApproveReship(props.record, activeAfterSaleActor.value))
 const visible = computed(() => canViewAfterSale(props.record))

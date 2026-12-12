@@ -6,6 +6,7 @@ import { ElMessage } from 'element-plus'
 import Page from './售后单管理页面.vue'
 import { activeAfterSaleActor, afterSaleActors, afterSaleRecords, type AfterSaleRecord } from './会话'
 import { initializeAfterSaleDemo } from './演示数据'
+import { addVerifiedReturnTracking, refreshReturnWarehouse, returnRegistrationView } from './退货登记'
 import { 共享订单 } from '../订单处理/演示会话'
 import { 手工订单路由 } from '../手工订单/模型'
 import { 路由仓库键 } from '../订单处理/仓库物流选择模型'
@@ -61,6 +62,62 @@ afterEach(() => {
 })
 
 describe('售后单管理联动', () => {
+  it('登记异常按多选原因或匹配，跨单同号拦截可从列表定位本单', async () => {
+    const reasons = wrapper.findAllComponents(MultiFilter).find(item => item.props('placeholder') === '退货登记异常原因')!
+    const duplicate = afterSaleRecords.value.find(row => row.returnId === 'DEMO-RT-WH-DUP')!
+    const short = afterSaleRecords.value.find(row => row.returnId === 'DEMO-RT-WH-SHORT')!
+    const manual = afterSaleRecords.value.find(row => row.returnId === 'DEMO-RT-WH-MANUAL')!
+    reasons.vm.$emit('update:modelValue', ['重复异常', '收货异常'])
+    await settle()
+    const table = () => wrapper.get('.table-area').text()
+    expect(table()).toContain(manual.no)
+    await button('查询').trigger('click')
+    await settle()
+    expect(table()).toContain(duplicate.no)
+    expect(table()).toContain(short.no)
+    expect(table()).not.toContain(manual.no)
+    const row = wrapper.findAll('.table-area .el-table__row').find(item => item.text().includes(duplicate.no))!
+    await row.get('.registration-exception').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.query).toMatchObject({ documentNo: duplicate.no, section: 'return-registration' })
+  })
+  it('登记运单、仓方 RMA 及出口易每条仓号均可独立反查，隐藏来源后不命中', async () => {
+    const demo = (id: string) => {
+      const record = afterSaleRecords.value.find(row => row.returnId === 'DEMO-RT-WH-' + id)!
+      return { record, row: returnSession.records.find(row => row.id === record.returnId)! }
+    }
+    const search = wrapper.findComponent(FieldSearch)
+    async function find(field: string, value: string, no: string) {
+      expect(value).toBeTruthy()
+      search.vm.$emit('update:field', field)
+      search.vm.$emit('update:mode', 'exact')
+      search.vm.$emit('update:modelValue', value)
+      await settle()
+      await button('查询').trigger('click')
+      await settle()
+      expect(wrapper.get('.table-area').text()).toContain(no)
+      expect(wrapper.findAll('.table-area .el-table__row')).toHaveLength(1)
+    }
+    const wait = demo('WAIT')
+    expect(addVerifiedReturnTracking(wait.record, wait.row, { carrier: 'USPS', trackingNumber: 'DEMO-FIND-001', evidence: '买家提供面单' })).toBe('')
+    await find('returnTracking', 'DEMO-FIND-001', wait.record.no)
+    await find('registrationTracking', 'DEMO-FIND-001', wait.record.no)
+    const check = demo('CHECK')
+    // DUP 的平台运单与 CHECK 同号，但已被拦截，没有生成本单登记运单。
+    await find('registrationTracking', check.record.returnRegistration!.attempt!.request.trackingNumber, check.record.no)
+    const winit = demo('WINIT')
+    await find('warehouseRma', winit.record.returnRegistration!.attempt!.rma!, winit.record.no)
+    const ck = demo('CK1')
+    refreshReturnWarehouse(ck.record)
+    const flows = returnRegistrationView(ck.record, ck.row).flows
+    expect(flows).toHaveLength(2)
+    for (const flow of flows) await find('warehouseReturnNo', flow.number, ck.record.no)
+    try {
+      ck.row.detail!.contentOnHold = true
+      await settle()
+      expect(wrapper.findAll('.table-area .el-table__row')).toHaveLength(0)
+    } finally { ck.row.detail!.contentOnHold = false }
+  })
   it('退货登记与海外仓状态均有独立的表头问号', () => {
     for (const label of ['退货登记状态', '海外仓状态']) {
       const button = wrapper.get(`th button[aria-label="${label}说明"]`)

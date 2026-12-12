@@ -56,7 +56,7 @@ export interface AfterSaleRecord extends AfterSaleInput {
   approvedReturnQty?: number
   returnRegistration?: ReturnRegistration
   /** 单次售后关联的仓库实收行；本原型仅有来源明确的虚构只读样例。 */
-  warehouseReceipts?: Array<{ receiptNo: string; warehouse: string; lineId: string; quantity: number }>
+  warehouseReceipts?: Array<{ accountId?: string; receiptNo: string; warehouse: string; lineId: string; quantity: number }>
   manualOrderNo?: string
   reshipRoute?: 订单路由
   /** 仅记录本单真实发生的本地操作及来源结果更新，历史缺失不补造。 */
@@ -105,16 +105,28 @@ function currentSource(input: AfterSaleInput, allowMissingOrderNo = false) {
   return source && (allowMissingOrderNo || source.orderNo === input.orderNo) ? source : undefined
 }
 
-/** 回执按仓库、实收单号和商品行识别。未知、冲突或跨售后单重复认领时保留待核实。 */
+type WarehouseReceipt = NonNullable<AfterSaleRecord['warehouseReceipts']>[number]
+/** 新凭证按仓账号隔离。仅历史样例无账号，沿用仓库身份；同仓混用两种身份时不能重复计收。 */
+export function warehouseReceiptKey(line: WarehouseReceipt) {
+  return JSON.stringify([line.accountId?.trim() ? 'account' : 'legacy', line.accountId?.trim() || line.warehouse.trim(), line.receiptNo.trim(), line.lineId])
+}
+function receiptIdentityConflict(line: WarehouseReceipt, other: WarehouseReceipt) {
+  if (line.lineId !== other.lineId || line.receiptNo.trim() !== other.receiptNo.trim()) return false
+  return line.accountId?.trim() && other.accountId?.trim()
+    ? line.accountId.trim() === other.accountId.trim() : line.warehouse.trim() === other.warehouse.trim()
+}
+/** 未知、冲突或跨售后单重复认领时保留待核实。 */
 function receivedQuantity(record: AfterSaleRecord): number | undefined {
   if (record.kind !== '退货' || !record.warehouseReceipts?.length) return
+  const target = record.returnRegistration?.attempt?.request.warehouse
   const seen = new Map<string, number>()
   for (const line of record.warehouseReceipts) {
+    if (target && (line.accountId?.trim() !== target.accountId || line.warehouse.trim() !== target.warehouse)) return
     if (!line.receiptNo.trim() || !line.warehouse.trim() || !record.items.some(i => i.lineId === line.lineId) || !Number.isSafeInteger(line.quantity) || line.quantity < 0) return
-    const key = JSON.stringify([line.warehouse, line.receiptNo, line.lineId])
+    const key = warehouseReceiptKey(line)
     if (seen.has(key) && seen.get(key) !== line.quantity) return
-    if (afterSaleRecords.value.some(r => r.no !== record.no && r.warehouseReceipts?.some(other =>
-      other.warehouse === line.warehouse && other.receiptNo === line.receiptNo && other.lineId === line.lineId))) return
+    if (record.warehouseReceipts.some(other => receiptIdentityConflict(line, other) && warehouseReceiptKey(other) !== key)) return
+    if (afterSaleRecords.value.some(r => r.no !== record.no && r.warehouseReceipts?.some(other => receiptIdentityConflict(line, other)))) return
     seen.set(key, line.quantity)
   }
   return [...seen.values()].reduce((sum, quantity) => sum + quantity, 0)

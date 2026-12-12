@@ -234,7 +234,7 @@ const buyerPageActive = useBuyerPageActive()
             <ReturnActionForm v-if="action && actionDraft" :row="active" :action="action" :draft="actionDraft" :error="actionError" @cancel="closeAction" @prepare="prepare">
                <template #after-sale>
                  <ReturnSaleFields v-if="requiresSale && view.saleDraft" :row="active" :draft="view.saleDraft" :kind="action === 'partial' ? '部分退款' : '退货'" :has-error="!!actionError" :original-order="linkedOrder?.systemOrderNo" :refund-items="action === 'refund' ? actionDraft.refundItems : undefined" />
-                 <section v-if="registrationPreview" class="registration-preview" aria-label="仓库退货登记预览">
+                 <section v-if="registrationPreview" v-prototype="annotation('registration-preview')" class="registration-preview" aria-label="仓库退货登记预览">
                    <h3>仓库退货登记</h3>
                    <dl>
                      <dt>退货仓库</dt><dd>{{ registrationPreview.warehouseName || '待核对' }}</dd>
@@ -242,7 +242,7 @@ const buyerPageActive = useBuyerPageActive()
                      <dt>退货跟踪号</dt><dd><CopyNumber v-if="registrationPreview.trackingNumber" :value="registrationPreview.trackingNumber" label="退货跟踪号" /><span v-else>待取得</span></dd>
                    </dl>
                    <p v-if="registrationPreview.issue" class="registration-issue">{{ registrationPreview.issue }}</p>
-                   <p class="muted">办理后可在关联售后单补录资料或核查。</p>
+                   <p class="muted">本次退货按一个包裹登记。平台确认寄回、资料齐全后只推仓一次。</p>
                  </section>
                </template>
             </ReturnActionForm>
@@ -267,11 +267,12 @@ const buyerPageActive = useBuyerPageActive()
          <section v-if="registrationPreview" class="registration-preview" aria-label="本次仓库退货登记预览">
            <h3>仓库退货登记</h3>
            <p>{{ [registrationPreview.warehouseName || '退货仓库待核对', registrationPreview.trackingNumber || '待取得退货跟踪号'].join(' · ') }}</p>
+           <p v-if="registrationPreview.addressText">退货地址　{{ registrationPreview.addressText }}</p>
            <template v-if="registrationPreview.issue">
              <p class="registration-issue">{{ registrationPreview.issue }}</p>
-             <p class="muted">可先提交本次 eBay 办理。</p>
+             <p class="muted">可先提交本次 eBay 办理，待核实后在关联售后单登记。</p>
            </template>
-           <p v-else class="muted">eBay 确认买家需寄回且资料复验通过后，系统提交登记。</p>
+           <p v-else class="muted">eBay 确认买家需寄回且资料复验通过后，系统整包推仓一次。</p>
          </section>
         <p v-if="prepared.draft.text" class="confirm-message">{{ prepared.draft.text }}</p><ElAlert title="请核对本次提交内容。资格或来源金额变化后须重新确认；退款以平台资金结果为准。" type="info" :closable="false" />
       </div>

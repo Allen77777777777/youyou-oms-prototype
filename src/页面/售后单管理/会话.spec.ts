@@ -176,6 +176,23 @@ describe('售后单分流与跨页面共享', () => {
     expect(共享订单.value.filter(o => o.manualOrder?.afterSaleNo === record.no)).toHaveLength(1)
   })
 
+  it('仓实收按账号隔离，同凭证跨售后、数量冲突或旧资料无法区分账号时待核实', () => {
+    initializeAfterSaleDemo()
+    const first = afterSaleRecords.value.find(r => r.returnId === 'DEMO-RT-007' && r.kind === '退货')!
+    const receipt = { ...first.warehouseReceipts![0]!, accountId: 'W-01' }
+    first.warehouseReceipts = [receipt, { ...receipt }]
+    const other = { ...first, no: 'DEMO-ANOTHER', warehouseReceipts: [{ ...receipt, accountId: 'W-02' }] }
+    afterSaleRecords.value.push(other)
+    expect(afterSaleFacts(first).receivedQty).toBe(1)
+    first.warehouseReceipts[1]!.quantity = 2
+    expect(afterSaleFacts(first).receivedQty).toBeUndefined()
+    first.warehouseReceipts = [receipt, { ...receipt, accountId: undefined }]
+    expect(afterSaleFacts(first).receivedQty).toBeUndefined()
+    first.warehouseReceipts = [receipt]
+    other.warehouseReceipts[0]!.accountId = 'W-01'
+    expect(afterSaleFacts(first).receivedQty).toBeUndefined()
+    expect(afterSaleFacts(other).receivedQty).toBeUndefined()
+  })
   it('同一来源分笔保留处置，按币种和仓库实收单去重，当前平台状态同源更新', () => {
     initializeAfterSaleDemo()
     const row = returnSession.records.find(r => r.id === 'DEMO-RT-007')!

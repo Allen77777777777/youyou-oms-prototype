@@ -22,7 +22,7 @@ import { sameMailSourceBuyer, type MailSourceBuyer } from './来源身份'
 import { afterSaleResultOptions, afterSaleResultPresentation, afterSaleTrackingNumbers, inquiryRefundConflictMessage } from './办理结果'
 import { afterSaleDisplayItems } from './商品展示'
 import { afterSaleFailureSummary } from './失败原因'
-import { appliesToReturnRegistration, returnRegistrationView } from './退货登记'
+import { appliesToReturnRegistration, registrationIssueTypes, returnRegistrationView } from './退货登记'
 
 initializeAfterSaleDemo()
 initializeReturnRegistrationHistory()
@@ -32,17 +32,19 @@ const fields: 搜索字段[] = [
   { value: 'no', label: '售后单号' }, { value: 'returnId', label: '来源申请号' }, { value: 'inquiryId', label: '未收到货请求编号' },
   { value: 'messageId', label: '来源消息编号' }, { value: 'orderNo', label: '平台订单号' },
   { value: 'systemOrderNo', label: '原系统订单号' }, { value: 'sku', label: '系统 SKU' }, { value: 'manualOrderNo', label: '重发订单号' },
-  { value: 'returnTracking', label: '退货跟踪号' },
+  { value: 'returnTracking', label: '退货跟踪号' }, { value: 'registrationTracking', label: '登记运单号' },
+  { value: 'warehouseReturnNo', label: '仓库退货单号' }, { value: 'warehouseRma', label: '仓方 RMA' },
 ]
 const methods = afterSaleKinds.map(value => ({ value, label: value }))
 const reasons = afterSaleReasons.map(value => ({ value, label: value }))
 const registrationStatuses = ['未创建', '已创建'].map(value => ({ value, label: value }))
 const exceptionOptions = [{ value: 'has-issue', label: '有异常' }]
+const issueOptions = registrationIssueTypes.map(value => ({ value, label: value }))
 const queues = ['全部', '待审核', '已审核', '无需审核'] as const
 const queue = ref<typeof queues[number]>('全部')
 const emptyFilters = () => ({
   shops: [] as string[], kinds: [] as string[], reasons: [] as string[], results: [] as string[], dates: null as string[] | null,
-  registrationStatuses: [] as string[], returnWarehouses: [] as string[], registrationExceptions: [] as string[],
+  registrationStatuses: [] as string[], returnWarehouses: [] as string[], registrationExceptions: [] as string[], issueTypes: [] as string[],
   field: 'no', mode: 'contains' as 搜索模式, keyword: '',
 })
 const draft = ref(emptyFilters())
@@ -53,14 +55,26 @@ const page = ref(1)
 const pageSize = ref(20)
 const visible = computed(() => afterSaleRecords.value.filter(row => canViewAfterSale(row, activeAfterSaleActor.value)))
 const shops = computed(() => [...new Map(visible.value.map(row => [row.shopId, { value: row.shopId, label: row.shopName }])).values()])
-interface RegistrationListRow { status: string; issues: readonly string[]; warehouseKey: string; warehouseName: string; warehouseState: string | number }
-const registrations = computed(() => new Map<string, RegistrationListRow>(visible.value.filter(appliesToReturnRegistration).map(row => {
+function registrationListRow(row: AfterSaleRecord) {
   const source = resolveAfterSaleSource(row).row
-  if (source?.detail?.contentOnHold) return [row.no, { status: row.returnRegistration?.attempt?.phase === 'created' ? '已创建' : '未创建', issues: [], warehouseKey: '', warehouseName: '', warehouseState: '—' }] as const
+  if (!source?.orderNo || !row.orderNo || source.detail?.contentOnHold) return {
+    status: row.returnRegistration?.attempt?.phase === 'created' ? '已创建' : '未创建',
+    readable: false, issues: source?.detail?.contentOnHold ? [] : ['来源申请待核实'],
+    issueTypes: source?.detail?.contentOnHold ? [] : ['资料异常'], warehouseKey: '', warehouseName: '',
+    warehouseState: '—', numbers: [] as string[], rma: '', tracking: '', notice: '', multiple: false,
+  }
   const view = returnRegistrationView(row, source)
   const warehouse = view.attempt?.request.warehouse ?? view.check?.warehouse
-  return [row.no, { status: view.status, issues: view.issues, warehouseKey: warehouse?.key ?? '', warehouseName: warehouse?.warehouse ?? '', warehouseState: view.attempt?.state ?? '—' }] as const
-})))
+  const numbers = [...new Set([view.attempt?.number, ...view.flows.map(flow => flow.number)].filter((n): n is string => !!n))]
+  return {
+    status: view.status, issues: view.issues, issueTypes: view.issueTypes, warehouseKey: warehouse?.key ?? '', warehouseName: warehouse?.warehouse ?? '',
+    warehouseState: view.flows.length > 1 ? `${view.flows.length} 条流水` : view.flows[0]?.state ?? view.attempt?.state ?? '—',
+    readable: true, numbers, rma: view.attempt?.rma ?? '',
+    tracking: view.attempt?.request.trackingNumber ?? row.returnRegistration?.supplemental?.trackingNumber ?? '',
+    notice: view.notice, multiple: view.flows.length > 1,
+  }
+}
+const registrations = computed(() => new Map(visible.value.filter(appliesToReturnRegistration).map(row => [row.no, registrationListRow(row)] as const)))
 const returnWarehouses = computed(() => [...new Map([...registrations.value.values()].filter(row => row.warehouseKey).map(row => [row.warehouseKey, { value: row.warehouseKey, label: row.warehouseName }])).values()])
 const currentNo = computed(() => typeof route.query.documentNo === 'string' ? route.query.documentNo : '')
 function findVisibleSale(no: string) {
@@ -74,7 +88,13 @@ const demoMode = 标注状态.标注模式
 
 function searchValue(row: AfterSaleRecord, field: string) {
   if (field === 'sku') return afterSaleDisplayItems(row).map(item => item.sku ?? '')
-  if (field === 'returnTracking') return afterSaleTrackingNumbers(row)
+  if (field === 'returnTracking') {
+    const tracking = registrations.value.get(row.no)?.tracking
+    return [...afterSaleTrackingNumbers(row), ...(tracking ? [tracking] : [])]
+  }
+  if (field === 'registrationTracking') return registrations.value.get(row.no)?.tracking
+  if (field === 'warehouseReturnNo') return registrations.value.get(row.no)?.numbers
+  if (field === 'warehouseRma') return registrations.value.get(row.no)?.rma
   if (field === 'returnId') return afterSaleSourceKind(row) === 'RETURN' ? afterSaleSourceId(row) : undefined
   if (field === 'inquiryId') return afterSaleSourceKind(row) === 'INR_REQUEST' ? afterSaleSourceId(row) : undefined
   if (field === 'messageId') return afterSaleSourceKind(row) === 'BUYER_MESSAGE' ? afterSaleSourceId(row) : undefined
@@ -82,10 +102,11 @@ function searchValue(row: AfterSaleRecord, field: string) {
   return row.no
 }
 function matchesRegistration(row: AfterSaleRecord, filters: ReturnType<typeof emptyFilters>) {
-  if (!filters.registrationStatuses.length && !filters.returnWarehouses.length && !filters.registrationExceptions.length) return true
+  if (!filters.registrationStatuses.length && !filters.returnWarehouses.length && !filters.registrationExceptions.length && !filters.issueTypes.length) return true
   const registration = registrations.value.get(row.no)
   return !!registration && 命中多选(filters.registrationStatuses, registration.status) &&
-    命中多选(filters.returnWarehouses, registration.warehouseKey) && (!filters.registrationExceptions.length || registration.issues.length > 0)
+    命中多选(filters.returnWarehouses, registration.warehouseKey) && (!filters.registrationExceptions.length || registration.issues.length > 0) &&
+    (!filters.issueTypes.length || registration.issueTypes.some(type => filters.issueTypes.includes(type)))
 }
 const filtered = computed(() => {
   const q = applied.value
@@ -124,7 +145,7 @@ function query() {
   const value = draft.value
   clearSelection()
   applied.value = { ...value, shops: [...value.shops], kinds: [...value.kinds], reasons: [...value.reasons], results: [...value.results], dates: value.dates && [...value.dates],
-    registrationStatuses: [...value.registrationStatuses], returnWarehouses: [...value.returnWarehouses], registrationExceptions: [...value.registrationExceptions] }
+    registrationStatuses: [...value.registrationStatuses], returnWarehouses: [...value.returnWarehouses], registrationExceptions: [...value.registrationExceptions], issueTypes: [...value.issueTypes] }
   page.value = 1
 }
 function reset() { draft.value = emptyFilters(); queue.value = '全部'; query() }
@@ -174,8 +195,9 @@ function inquiryEstimate(row: AfterSaleRecord) { return row.inquiryRefundAttempt
       <MultiFilter v-model="draft.registrationStatuses" :options="registrationStatuses" placeholder="退货登记状态" :width="132" />
       <MultiFilter v-model="draft.returnWarehouses" :options="returnWarehouses" placeholder="退货仓" :width="120" />
       <MultiFilter v-model="draft.registrationExceptions" :options="exceptionOptions" placeholder="登记异常" :width="108" />
-      <span class="date-label">创建时间</span><DateRange v-model="draft.dates" aria-prefix="售后单" precision="date" :width="228" :show-hint="false" />
-      <FieldSearch v-model="draft.keyword" v-model:field="draft.field" v-model:mode="draft.mode" :fields="fields" aria-prefix="售后单" :width="342" @search="query" />
+      <MultiFilter v-model="draft.issueTypes" :options="issueOptions" placeholder="退货登记异常原因" :width="166" />
+      <div class="date-filter"><span class="date-label">创建时间</span><DateRange v-model="draft.dates" aria-prefix="售后单" precision="date" :width="228" :show-hint="false" /></div>
+      <FieldSearch v-model="draft.keyword" v-model:field="draft.field" v-model:mode="draft.mode" :fields="fields" aria-prefix="售后单" :width="398" @search="query" />
       <div class="filter-actions"><ElButton type="primary" @click="query">查询</ElButton><ElButton @click="reset">重置</ElButton></div>
       <ElSelect v-if="demoMode" v-model="actorId" aria-label="原型操作身份" size="small" style="width: 132px">
         <template #prefix>模拟身份</template><ElOption v-for="actor in afterSaleActors" :key="actor.id" :label="actor.name" :value="actor.id" />
@@ -211,15 +233,23 @@ function inquiryEstimate(row: AfterSaleRecord) { return row.inquiryRefundAttempt
             <span v-if="!row.items.length">—</span>
           </template>
         </ElTableColumn>
-        <ElTableColumn label="退货登记状态" min-width="148">
-          <template #header><FieldHelp 标题="退货登记状态" 内容="已创建表示海外仓已确认建单。未创建表示尚未确认建单。出现异常时，点击原因查看待处理事项。" /></template>
+        <ElTableColumn label="退货登记状态" min-width="172">
+          <template #header><FieldHelp 标题="退货登记状态" 内容="每张退货售后单对应一个包裹，只推仓一次。未创建表示尚未确认建单，已创建包括核实关联的仓单。点击状态或异常查看详情。" /></template>
           <template #default="{ row }">
-          <span>{{ registrations.get(row.no)?.status ?? '—' }}</span>
-          <ElButton v-if="registrations.get(row.no)?.issues.length" class="registration-exception" link type="warning" @click="open(row.no, 'return-registration')">异常 · {{ registrations.get(row.no)?.issues[0] }}</ElButton>
+          <template v-if="registrations.has(row.no)">
+            <button v-if="registrations.get(row.no)?.readable" type="button" class="number-link registration-link" @click="open(row.no, 'return-registration')">{{ registrations.get(row.no)?.status }}</button>
+            <span v-else>{{ registrations.get(row.no)?.status }}</span>
+            <ElButton v-if="registrations.get(row.no)?.issues.length" class="registration-exception" link type="warning" @click="open(row.no, registrations.get(row.no)?.readable ? 'return-registration' : undefined)">异常 · {{ registrations.get(row.no)?.issues[0] }}</ElButton>
+            <div v-else-if="registrations.get(row.no)?.notice" class="sub">{{ registrations.get(row.no)?.notice }}</div>
+          </template>
+          <span v-else>—</span>
         </template></ElTableColumn>
         <ElTableColumn label="海外仓状态" min-width="112">
           <template #header><FieldHelp 标题="海外仓状态" 内容="原样显示海外仓最近一次回传的退货单状态。各仓的状态码或名称可能不同，暂无仓库状态时显示“—”。" /></template>
-          <template #default="{ row }">{{ registrations.get(row.no)?.warehouseState ?? '—' }}</template>
+          <template #default="{ row }">
+            <button v-if="registrations.get(row.no)?.multiple" class="number-link" type="button" @click="open(row.no, 'return-registration')">{{ registrations.get(row.no)?.warehouseState }}</button>
+            <span v-else>{{ registrations.get(row.no)?.warehouseState ?? '—' }}</span>
+          </template>
         </ElTableColumn>
         <ElTableColumn label="系统售后原因" min-width="106"><template #default="{ row }">{{ reasonText(row as AfterSaleRecord) }}</template></ElTableColumn>
         <ElTableColumn label="售后类型 / 本次处置" min-width="157"><template #default="{ row }"><strong class="method">{{ row.kind }}</strong><div class="sub">
@@ -254,7 +284,9 @@ function inquiryEstimate(row: AfterSaleRecord) { return row.inquiryRefundAttempt
 </template>
 
 <style scoped>
-.registration-exception.el-button { display: block; height: auto; max-width: 100%; text-align: left; white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
+.date-filter { display: flex; gap: 8px; align-items: center; }
+.registration-exception.el-button { display: block; height: auto; max-width: 100%; text-align: left; white-space: normal; line-height: 1.45; padding: 1px 0; font-size: 12px; color: #975209; overflow-wrap: anywhere; }
+.registration-exception.el-button:hover { color: #6d3c07; text-decoration: underline; }
 .registration-exception.el-button :deep(span) { display: block; white-space: normal; }
 .after-sale-page { box-sizing: border-box; display: flex; flex-direction: column; gap: 0; height: 100%; min-height: 340px; min-width: 0; padding: 14px 16px 0; overflow: hidden; background: #fff; color: #303133; }
 .filter-actions, .after-sale-page footer { display: flex; align-items: center; }

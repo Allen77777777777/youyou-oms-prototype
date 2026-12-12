@@ -170,11 +170,13 @@ describe('退货退款申请连续详情与处理', () => {
     await open(row)
     await click('接受退货', '.operation-header')
     const preview = wrapper.get('[aria-label="仓库退货登记预览"]')
+    expect(preview.text()).toContain('只推仓一次')
     expect(preview.text()).toContain('DEMO-RT-GC-01')
     expect(preview.find('input').exists()).toBe(false)
     await select('系统售后原因', '质量问题')
     await click('确认内容', '.action-form')
     expect(wrapper.get('[aria-label="本次仓库退货登记预览"]').text()).toContain('DEMO-RT-GC-01')
+    expect(wrapper.get('[aria-label="本次仓库退货登记预览"]').text()).toContain('整包推仓一次')
     await click('确认提交', '[data-title="确认接受退货"]')
     const doc = recordsForReturn(row.shopId, row.id)[0]!
     expect(doc.returnRegistration?.attempt).toBeUndefined()

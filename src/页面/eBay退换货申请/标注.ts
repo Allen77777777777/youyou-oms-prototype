@@ -1,6 +1,7 @@
 import { customerServiceLogLayoutRule } from '@/组件/客服日志/排版标注'
 import type { 原型标注 } from '@/类型/标注'
 const descriptions: Record<string, [string, string[]]> = {
+  'registration-preview': ['仓库退货登记预览', ['一张需寄回的退货售后单对应一个包裹。只读核对实际地址、目标仓和退货运单，缺项不耽误 eBay 办理。', '平台确认寄回且整包校验通过后只推仓一次。补号、映射变更和平台办理重试均不能重置已发送记录。当前使用本地演示资料。']],
   overview: ['退货退款申请工作台', ['用户要求按Post-Order当前能力、请求和返回修正原型，保留连续详情与可靠关联。仅处理卖家已有Return；仅MONEY_BACK，不提供平台补发、代买家接受报价或创建退货。', 'PRD V1.0澄清目标设计，原型仍沿用V0.28交互及虚构回放。未关闭申请的处理人动态读取当前SKU绑定，关闭才存名单，缺历史名单按空集合显示；生效快照不静默重算及未记录区分尚未实现。真实API、服务端调度、权限、持久化及审计未接入，本轮未改造这些业务能力。']],
   filters: ['申请筛选与店铺范围', ['店铺来自已有可见店铺资料，零申请店铺仍可选择。店铺、state、原因、关键词和日期取交集；查询才应用草稿，重置及查询回第一页。V0.8申请日期按北京自然日，包含起日00:00:00至末日23:59:59.999，未知站点也用此口径。界面不加时区注释。', 'SKU/买家多行查询和北京自然日筛选是本地能力。Search指定return_id会忽略其他参数，不能直接透传后声称仍满足交集；交易查询需同时提供item_id。不按浏览器／服务器当地日期过滤，不改原事件时刻。']],
   queues: ['业务处理队列', ['用户确认将协商／退货中与退款处理合并为处理中；五队列为全部、待处理、处理中、已升级纠纷、已关闭，是平台state/status及Case资料的本地投影，不是平台原始状态。处理中覆盖协商、寄回、收货及退款，具体进展仍看平台状态和当前待办。', '待处理、纠纷与关闭的原归类边界不变。失败、超时、部分退款状态须有投影或待核实兜底；内部pending、failed、unknown不覆盖平台阶段，未知结果仍阻止重复提交，CaseID缺失的ESCALATED也不可再次升级。']],
@@ -76,6 +77,7 @@ for (const entry of returnAnnotations.filter(item => /\.(notes|logs)$/.test(item
   entry.prd引用 = ['PRD/eBay退换货申请功能PRD.md', 'PRD/eBay客服操作日志通用规范.md']
 }
 export const returnAnnotation = (id: string) => returnAnnotations.find(item => item.id === 'oms.ebay-returns.' + id)!
+Object.assign(returnAnnotation('registration-preview'), { 版本: '1.3 / 2026-12-12', prd引用: ['PRD/海外仓退货登记功能PRD.md', 'PRD/eBay退换货申请功能PRD.md'] })
 for (const entry of returnAnnotations.filter(item => /\.(action|action-form|application|return-shipping|addresses|logs)$/.test(item.id))) {
   entry.版本 = '0.26 / 2026-11-11'
   entry.prd引用 = [...(entry.prd引用 || []), '文档/集成/eBay退货地址与RMA授权接口核验2026-11-11.md']

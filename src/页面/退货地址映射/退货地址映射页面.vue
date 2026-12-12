@@ -112,11 +112,11 @@ function changeEnabled(row: ReturnAddressMapping, enabled: boolean) {
 const dateFormatter = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium' })
 const annotationBase = {
   路由: '/oms/ebay-service/return-address-mappings', 版本: '0.1 / 2026-12-11', 状态: '待评审', 事实等级: '合理假设',
-  prd引用: ['文档/产品规划/海外仓退货登记产品方案.md#3-退货地址映射'],
+  prd引用: ['PRD/海外仓退货登记功能PRD.md#3-退货地址映射'],
 } as const
 const listAnnotation: 原型标注 = {
   ...annotationBase, prd引用: [...annotationBase.prd引用], id: 'oms.return-address-mappings.list', 锚点: 'oms.return-address-mappings.list',
-  标题: '退货地址映射', 分类: '页面', 说明: '按店铺和 eBay 站点核对用于仓库退货登记的地址映射。',
+  标题: '退货地址映射', 分类: '页面', 说明: '按店铺和 eBay 站点核对本次实际寄回地址。仅有卖家默认地址时不推送。映射修改后，未发包裹须复验，已发记录保留原仓且不再创建。',
   交互规则: ['店铺、站点、启停及关键词点击查询后应用。筛选下方左侧可新增映射，列表状态开关校验成功后即时保存。由办理页进入时预填授权范围内的店铺、站点，并可返回原办理。'],
   数据来源: ['现有物流渠道中的演示服务商、授权账号与仓点。仓方代码、地址及店铺均为本地虚构资料。'],
 }
